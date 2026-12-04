@@ -10,7 +10,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | # | Step | Depends on | Status |
 |---|---|---|---|
 | 1 | Scaffold: Python project, Vite frontend, quality tools, samples folder | - | done |
-| 2 | API contract: response models, stub routes, generated frontend types | 1 | todo |
+| 2 | API contract: response models, stub routes, generated frontend types | 1 | done |
 | 3 | `store` and `documents`: schema, upload endpoint, original download | 2 | todo |
 | 4 | `render` and `processing` without recognition; page rows and PNGs; status | 3 | todo |
 | 5 | Claude `Engine`, `cache`, transcripts filled, per-page failure recording | 4 | todo |

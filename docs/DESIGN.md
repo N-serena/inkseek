@@ -241,8 +241,11 @@ GET  /api/pages/{id}/image          -> image/png
 ```
 
 `spans` is an empty list until I3 lands; the frontend treats it as optional
-from the start. FastAPI publishes the OpenAPI schema, and the frontend
-generates its TypeScript types from it so the two sides cannot silently drift.
+from the start. `thumbnail_url` points at the full page image until a
+thumbnail endpoint is needed. FastAPI publishes the OpenAPI schema; it is
+committed at `frontend/src/api/openapi.json`, the frontend generates its
+TypeScript types from it with `npm run gen-types`, and a Python test fails
+if the committed schema no longer matches the app.
 
 ## 9. Internal interfaces
 

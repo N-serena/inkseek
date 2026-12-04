@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-04 — The OpenAPI schema is committed and checked, not fetched live
+
+`inkseek openapi` writes `frontend/src/api/openapi.json`; `npm run gen-types`
+turns it into `src/api/types.ts`. A Python test fails when the committed
+schema differs from the app's, so a contract change is visible in the diff
+and the frontend never generates from a server it has to start first.
+
+## 2026-12-04 — Frontend pinned to TypeScript 5
+
+The Vite template chose TypeScript 7; `openapi-typescript` requires 5.x.
+TypeScript 5.9 covers every option the template's tsconfig uses.
+
 ## 2026-12-04 — Persistent on-disk store in one data directory
 
 Database, originals, renders and recognition cache live under one
