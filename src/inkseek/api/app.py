@@ -1,6 +1,8 @@
 """FastAPI application. Document routes are real; search and page routes still
 return fixed examples until their steps land (docs/DESIGN.md section 11)."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
@@ -18,6 +20,7 @@ from inkseek.api.models import (
     UploadAccepted,
 )
 from inkseek.config import Settings
+from inkseek.processing import Processor
 from inkseek.store import DocumentRow, PageRow, Store
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
@@ -27,16 +30,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     settings.ensure_dirs()
     store = Store(settings.db_path)
+    processor = Processor(store, settings)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        processor.start()
+        try:
+            yield
+        finally:
+            processor.stop()
 
     # Built-in OpenTelemetry is off: nothing consumes it, and FastAPI 0.165's
     # telemetry fails against opentelemetry-api 1.46 at request time.
     app = FastAPI(
         title="inkseek",
         version=__version__,
+        lifespan=lifespan,
         telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},
     )
     app.state.settings = settings
     app.state.store = store
+    app.state.processor = processor
 
     def get_document_or_404(document_id: int) -> DocumentRow:
         document = store.get_document(document_id)
@@ -55,9 +69,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             document = documents.accept_upload(store, settings, filename=file.filename, data=data)
         except documents.AlreadyExists as exc:
+            # Same bytes as before: the existing document stands, nothing is reprocessed.
             document = exc.document
         except documents.UnsupportedMediaType as exc:
             raise HTTPException(415, str(exc)) from exc
+        else:
+            processor.enqueue(document.id)
         return UploadAccepted(
             id=document.id,
             name=document.name,

@@ -2,6 +2,29 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-04 — Renders are kept, keyed by page content hash
+
+A rendered page lives at `renders/<hash>.png` and is never deleted by the
+app. Pages are a few hundred kilobytes each, re-rendering is cheap but not
+free, and the hash means identical pages across uploads share one file.
+Regenerate-on-demand was considered and rejected as complexity without a
+storage problem to solve.
+
+## 2026-12-04 — One worker thread, one document at a time
+
+Processing runs on a single background thread inside the API process,
+draining a queue of document ids. Upload returns 202 at once. A document
+left in `processing` by a stopped server is set back to `queued` on startup
+and processed again; pages whose render hash is unchanged are skipped.
+Parallel workers would only matter once recognition (step 5) is the
+bottleneck, and the Claude engine's rate limits argue for serial anyway.
+
+## 2026-12-04 — A document that yields no pages is a failure
+
+PyMuPDF opens some malformed files without error and reports zero pages.
+Such a document is marked `failed` with "document has no pages" so the UI
+shows it, instead of a `ready` document with nothing to search.
+
 ## 2026-12-04 — Media type comes from the file's leading bytes
 
 The upload route ignores the client's declared content type and sniffs the

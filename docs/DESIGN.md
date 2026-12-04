@@ -346,5 +346,5 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
   configuration, and token usage logged per call.
 - **Open: page rendering resolution.** Trade-off between recognition
   accuracy and token cost. Step 5 measures two settings.
-- **Open: cache and render retention.** Whether renders are regenerated on
-  demand or kept forever. Decided at step 4.
+- **Render retention.** Decided at step 4: renders are kept under their
+  content hash and never deleted by the app (see `DECISIONS.md`).

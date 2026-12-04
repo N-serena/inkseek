@@ -144,12 +144,81 @@ class Store:
             rows = conn.execute("select * from documents order by uploaded_at desc, id desc")
             return [_document_row(row) for row in rows]
 
+    def list_documents_with_status(self, status: DocumentStatus) -> list[DocumentRow]:
+        with self.connect() as conn:
+            rows = conn.execute("select * from documents where status = ? order by id", (status,))
+            return [_document_row(row) for row in rows]
+
+    def set_document_status(
+        self, document_id: int, status: DocumentStatus, *, error: str | None = None
+    ) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "update documents set status = ?, error = ? where id = ?",
+                (status, error, document_id),
+            )
+
+    def set_document_page_count(self, document_id: int, page_count: int) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "update documents set page_count = ? where id = ?", (page_count, document_id)
+            )
+
+    def requeue_interrupted(self) -> int:
+        """Documents left in `processing` by a stopped server go back to `queued`."""
+        with self.connect() as conn:
+            cursor = conn.execute(
+                "update documents set status = 'queued', error = null where status = 'processing'"
+            )
+            return cursor.rowcount
+
+    # pages
+
     def list_pages(self, document_id: int) -> list[PageRow]:
         with self.connect() as conn:
             rows = conn.execute(
                 "select * from pages where document_id = ? order by page_number", (document_id,)
             )
             return [_page_row(row) for row in rows]
+
+    def get_page(self, page_id: int) -> PageRow | None:
+        with self.connect() as conn:
+            row = conn.execute("select * from pages where id = ?", (page_id,)).fetchone()
+            return _page_row(row) if row else None
+
+    def upsert_page(
+        self,
+        *,
+        document_id: int,
+        page_number: int,
+        content_hash: str,
+        image_path: str,
+        width: int,
+        height: int,
+        status: PageStatus,
+        error: str | None = None,
+    ) -> PageRow:
+        """Insert the page, or replace its fields if (document, page_number) already exists."""
+        with self.connect() as conn:
+            conn.execute(
+                """insert into pages
+                   (document_id, page_number, content_hash, image_path,
+                    width, height, status, error)
+                   values (?, ?, ?, ?, ?, ?, ?, ?)
+                   on conflict (document_id, page_number) do update set
+                     content_hash = excluded.content_hash,
+                     image_path = excluded.image_path,
+                     width = excluded.width,
+                     height = excluded.height,
+                     status = excluded.status,
+                     error = excluded.error""",
+                (document_id, page_number, content_hash, image_path, width, height, status, error),
+            )
+            row = conn.execute(
+                "select * from pages where document_id = ? and page_number = ?",
+                (document_id, page_number),
+            ).fetchone()
+            return _page_row(row)
 
     @staticmethod
     def _document(conn: sqlite3.Connection, document_id: int) -> DocumentRow:

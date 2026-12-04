@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from typing import cast
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from inkseek.api.app import create_app
@@ -14,7 +16,8 @@ from inkseek.api.models import (
     UploadAccepted,
 )
 from inkseek.config import Settings
-from tests.conftest import PDF_BYTES, PNG_BYTES
+from inkseek.processing import Processor
+from tests.conftest import PDF_BYTES, PNG_BYTES, make_pdf
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "frontend" / "src" / "api" / "openapi.json"
 
@@ -27,19 +30,36 @@ def upload(client: TestClient, name: str, data: bytes) -> UploadAccepted:
     return UploadAccepted.model_validate(response.json())
 
 
-def test_upload_then_list_and_detail(client: TestClient) -> None:
-    accepted = upload(client, "notes.pdf", PDF_BYTES)
-    assert accepted.name == "notes.pdf"
+def wait_for_processing(client: TestClient) -> None:
+    processor = cast(Processor, cast(FastAPI, client.app).state.processor)
+    assert processor.wait_idle(timeout=10), "processing did not finish in time"
+
+
+def test_upload_is_queued_then_processed(client: TestClient) -> None:
+    accepted = upload(client, "notes.pdf", make_pdf(["one", "two"]))
     assert accepted.status == "queued"
     assert accepted.page_count is None
 
+    wait_for_processing(client)
+
     listed = DocumentList.model_validate(client.get("/api/documents").json())
     assert [doc.id for doc in listed.documents] == [accepted.id]
+    assert listed.documents[0].status == "ready"
+    assert listed.documents[0].page_count == 2
 
     detail = DocumentDetail.model_validate(client.get(f"/api/documents/{accepted.id}").json())
-    assert detail.name == "notes.pdf"
     assert detail.error is None
-    assert detail.pages == []
+    assert [page.page_number for page in detail.pages] == [1, 2]
+    assert all(page.status == "ready" for page in detail.pages)
+    assert all(page.thumbnail_url == f"/api/pages/{page.id}/image" for page in detail.pages)
+
+
+def test_broken_upload_is_reported_as_failed(client: TestClient) -> None:
+    accepted = upload(client, "broken.pdf", PDF_BYTES)
+    wait_for_processing(client)
+    detail = DocumentDetail.model_validate(client.get(f"/api/documents/{accepted.id}").json())
+    assert detail.status == "failed"
+    assert detail.error
 
 
 def test_upload_same_bytes_twice_yields_one_document(client: TestClient) -> None:
@@ -73,10 +93,14 @@ def test_unknown_document_is_404(client: TestClient) -> None:
 
 
 def test_data_survives_app_restart(settings: Settings) -> None:
-    accepted = upload(TestClient(create_app(settings)), "notes.pdf", PDF_BYTES)
-    reopened = TestClient(create_app(settings))
-    assert reopened.get(f"/api/documents/{accepted.id}").status_code == 200
-    assert reopened.get(f"/api/documents/{accepted.id}/original").content == PDF_BYTES
+    with TestClient(create_app(settings)) as first:
+        accepted = upload(first, "notes.pdf", make_pdf(["x"]))
+        wait_for_processing(first)
+    with TestClient(create_app(settings)) as reopened:
+        detail = DocumentDetail.model_validate(reopened.get(f"/api/documents/{accepted.id}").json())
+        assert detail.status == "ready"
+        assert len(detail.pages) == 1
+        assert reopened.get(f"/api/documents/{accepted.id}/original").status_code == 200
 
 
 def test_search_returns_hits(client: TestClient) -> None:
