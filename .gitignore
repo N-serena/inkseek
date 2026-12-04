@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data: database, originals, renders, recognition cache
+data/
+
+# Personal note exports used for manual testing
+samples/*
+!samples/README.md
+
+# Secrets
+.env

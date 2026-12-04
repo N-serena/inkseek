@@ -146,7 +146,7 @@ is written down and agreed before either side is implemented (§8).
 | API | FastAPI + uvicorn | Typed request and response models via pydantic; automatic OpenAPI schema the frontend generates types from |
 | Frontend | Vite + React + TypeScript | Most transferable choice; the Vite dev server proxies to the API |
 | Python quality | pytest, pyright, ruff | Tests, static types as module contracts, formatting |
-| Frontend quality | vitest, eslint, prettier | Same roles on the TypeScript side |
+| Frontend quality | vitest, oxlint, prettier | Same roles on the TypeScript side; oxlint is what the Vite template ships |
 | Packaging | `pyproject.toml` with a virtual environment; `package.json` | One install command per side |
 
 Runtimes present on the machine as of 2026-12-01: Python 3.13.15, Node 24.19.
@@ -274,7 +274,7 @@ and asks for a line-by-line transcript, with diagrams and formulas
 described in brackets. Output is requested as structured JSON so the
 transcript parses deterministically.
 
-Cost estimate for the Claude engine, to be measured in step 4: a page
+Cost estimate for the Claude engine, to be measured in step 5: a page
 rendered at roughly 1500 px on the long side costs on the order of 1,500
 input tokens plus a few hundred output tokens. At current `claude-opus-5-5`
 pricing that is around two cents per page, so a few hundred pages of notes
