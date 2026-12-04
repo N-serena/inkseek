@@ -4,8 +4,8 @@ Search across handwritten notes exported from an iPad notes app.
 
 | | |
 |---|---|
-| Status | Draft, awaiting review |
-| Date | 2026-12-01 |
+| Status | Draft, revised after review |
+| Date | 2026-12-04 |
 | Scope | Personal tool, single user, runs on one Windows laptop |
 
 ## 1. Problem
@@ -23,98 +23,114 @@ recognition, indexing, search ranking, a user interface, and evaluation.
 
 Goals
 
-- Type a query, get back the pages of my notes that contain it, ranked.
-- See the actual page image for each hit, and eventually the location of the
-  hit on the page.
+- Upload exported notes, type a query, get back the documents and pages that
+  contain it, ranked.
+- See the original page for each hit, and eventually the location of the hit
+  on the page.
 - Work with any notes app that exports PDF or images.
-- Re-running ingestion is cheap: unchanged pages are never recognized twice.
-- Recognition engines are swappable and comparable with measured accuracy.
+- Originals are kept intact and retrievable; processing never touches them.
+- Re-running processing is cheap: unchanged pages are never recognized twice.
+- Recognition engines and search techniques are swappable and comparable
+  with measured accuracy.
 
 Non-goals
 
 - Running on the iPad itself. Search happens on the laptop.
-- Editing notes. The system is read-only over the exports.
+- Editing notes. The system is read-only over the uploads.
 - Multi-user access, authentication, or hosting on the internet.
-- Replacing the notes app's own organisation. Notebook and page order come
-  from the export's folder and file names.
+- Organising notes beyond document and page. Document names come from the
+  uploaded file names.
 
 ## 3. Usage scenario
 
-1. On the iPad, export a notebook (or a few pages) as PDF into a folder that
-   syncs to the laptop (iCloud Drive for Windows, OneDrive, or similar).
-2. On the laptop, run `inkseek ingest`. New or changed pages are rendered,
-   recognized, and indexed. Output reports how many pages were processed.
-3. Open the web UI in a browser, type a query, click a result, see the page.
+1. On the iPad, export a notebook (or a few pages) as PDF or images.
+2. In the web UI on the laptop, upload the files. Each becomes a document
+   whose status moves from queued to processing to ready as pages are
+   rendered, recognized and indexed.
+3. Type a query, see matching documents and page numbers, click a hit, see
+   the original page. Download the original document if needed.
 
-## 4. Features
+## 4. Requirements
 
-### 4.1 MVP
+### 4.1 Functional, MVP
 
-| ID | Feature | Acceptance check |
+| ID | Requirement | Acceptance check |
 |---|---|---|
-| F1 | Ingest a folder of PDF and image exports into pages | `inkseek ingest` on a sample folder reports N pages; re-running reports 0 new |
-| F2 | Recognize handwriting on each page into plain text | Transcript stored per page; spot-check 5 pages reads correctly |
-| F3 | Full-text search over transcripts, tolerant of recognition errors | Query for a word misspelled by the engine still finds the page |
-| F4 | Search screen in the browser with ranked results and snippets | Type query, see results with notebook, page number, snippet |
-| F5 | Page viewer showing the rendered page image for a hit | Click result, see the page at readable resolution |
-| F6 | Recognition results cached on disk, keyed by page content and engine | Second ingest makes zero API calls (verify with a counter) |
+| F1 | Accept PDF and image uploads | Upload a PDF and a PNG through the UI; both appear as documents |
+| F2 | Preserve and retrieve original documents | Download returns a byte-identical copy of the upload; original files are never opened for writing after upload |
+| F3 | Extract handwritten textual content from each page | Transcript stored per page; spot-check 5 pages reads correctly |
+| F4 | Associate extracted text with its source page | Every transcript row references exactly one page; page detail shows its transcript |
+| F5 | Index the extracted content | Search returns within the performance target after indexing |
+| F6 | Accept keyword and phrase queries | `eigen` and `"eigen values"` both return the expected page; the phrase query excludes pages with the words apart |
+| F7 | Return matching documents and page numbers, ranked | Results list document name, page number, snippet, in score order |
+| F8 | View the matching original page | Click a result, see the page rendered at readable resolution |
+| F9 | Show processing status per document | UI shows queued / processing / ready / failed; failed shows the error |
+| F10 | Cache recognition results by page content and engine | Re-uploading the same file makes zero API calls (verify with a counter) |
+| F11 | Single user, no authentication | API binds to localhost only |
 
-### 4.2 Improvements, in rough priority order
+### 4.2 Non-functional
+
+| Quality | Requirement | How the design meets it |
+|---|---|---|
+| Accuracy | Retrieve relevant pages despite imperfect recognition | Trigram full-text index tolerates one or two wrong characters per word; evaluation set measures engine error rate (§12) |
+| Performance | Responsive search once documents are indexed | Recognition is off the search path entirely; FTS5 answers in well under a second for thousands of pages |
+| Reliability | Processing failures must not corrupt originals | Originals are written once at upload and read-only after; processing works on rendered copies; each page is its own transaction; failures are recorded per page and re-runs pick up only failed and new pages |
+| Privacy | No unnecessary exposure of uploaded documents | Data stays in one local directory; the API listens on localhost; the only outbound traffic is page images sent to the recognition API, which is a recorded decision with an offline engine as the alternative (§10) |
+| Maintainability | Components independently testable and replaceable | Module map in §5 with explicit interfaces (§8, §9); each module has its own tests and depends on others only through those interfaces |
+| Extensibility | Future recognition models and search techniques | `Engine` and `Searcher` interfaces (§9); one transcript per engine per page so engines coexist |
+
+### 4.3 Improvements, in rough priority order
 
 | ID | Feature | Why |
 |---|---|---|
 | I1 | Evaluation set and script (character and word error rate) | Needed before any engine comparison means anything |
-| I2 | Second recognition engine (local open-source model) | Compare accuracy, cost, latency, privacy |
+| I2 | Second recognition engine (local open-source model) | Compare accuracy, cost, latency, privacy; makes a fully offline mode possible |
 | I3 | Word or line positions on the page | Enables hit highlighting in the viewer |
 | I4 | Hit highlighting in the page viewer | The feature that makes the viewer genuinely useful |
-| I5 | Watch the sync folder and ingest automatically | Removes the manual step |
-| I6 | Notebook browsing (list notebooks, page through them) | Secondary navigation when search is not the right tool |
-| I7 | Query suggestions and recent searches | Polish |
+| I5 | Command-line bulk import from a folder | Same code path as upload; convenient for large backlogs |
+| I6 | Document browsing (list documents, page through them) | Secondary navigation when search is not the right tool |
+| I7 | Semantic or hybrid search behind the `Searcher` interface | Finds pages by meaning, not just spelling |
 | I8 | Model comparison across Claude tiers for cost tuning | Informed by I1 |
 | I9 | Diagram and formula handling (detect, describe, index description) | Science notes contain plenty of both |
 
 ## 5. Architecture
 
 ```
-  iPad notes app --export PDF/PNG--> synced folder
-                                         |
-                                         v
-                 +---------------- ingest pipeline (Python) ----------------+
-                 |                                                          |
-                 |  scan --> render pages --> hash --> recognize --> index   |
-                 |              (PyMuPDF)      |        (engine)      |      |
-                 |                             v           |          v      |
-                 |                      skip if seen   disk cache   SQLite   |
-                 +------------------------------------------------+---------+
-                                                                  |
-                   page images on disk <----------+               |
-                                                  |               v
-                                           search API (FastAPI, Python)
-                                                        | JSON
-                                                        v
-                                           web UI (React + TypeScript)
+  browser (React + TypeScript)
+     | upload PDF/PNG            | search, view, download
+     v                           v
+  +--------------------- API (FastAPI, Python) ----------------------+
+  |  documents  |  search  |  pages  |  originals                      |
+  +------+-------------------------------------------------------------+
+         | enqueue                       ^ read
+         v                               |
+  +--- processing (background, Python) ---+     +--- store (SQLite) ---+
+  |  render pages -> hash -> recognize -> index |     |  documents, pages, |
+  |     (PyMuPDF)     |      (Engine)     |      |     |  transcripts,      |
+  |                   v         |         v      |     |  spans, FTS index  |
+  |             skip if seen  cache     Searcher |     +--------------------+
+  +---------------------------------------------+
+                        |
+                        v
+         data directory: originals/  renders/  cache/  inkseek.db
 ```
 
-Components
+Modules, each with its own tests
 
-- **Ingest pipeline.** A command-line program. Walks the export folder, turns
-  each PDF page or image into a page record, renders it to PNG, computes a
-  content hash, and passes unseen pages to the recognition engine. Writes
-  transcripts and metadata to SQLite.
-- **Recognition engine.** A small interface (`recognize(image) -> Transcript`)
-  with one implementation per engine. The MVP engine calls the Claude API
-  with the page image. Every result is cached on disk keyed by
-  `(content hash, engine id, engine version)`.
-- **Store.** One SQLite file. Holds notebooks, pages, transcripts, optional
-  positions, and an FTS5 full-text index. SQLite ships with Python and needs
-  no server.
-- **Search API.** FastAPI process serving JSON: search, page detail, page
-  image, notebook list. Thin layer over the store.
-- **Web UI.** Vite project in React and TypeScript. Two screens in the MVP:
-  search and page viewer.
+| Module | Responsibility | Depends on |
+|---|---|---|
+| `store` | SQLite schema, queries, transactions | nothing |
+| `documents` | Accept an upload, write the original once, create the document record | store |
+| `render` | PDF or image to PNG pages, content hash | nothing |
+| `engines` | `Engine` implementations; the Claude engine first | nothing |
+| `cache` | Recognition results on disk keyed by content hash and engine | nothing |
+| `processing` | Runs render, cache, engine and store for one document; records status and per-page failures | all of the above |
+| `search` | `Searcher` implementations; FTS5 first | store |
+| `api` | HTTP routes; translates between JSON and the modules | documents, processing, search, store |
+| `frontend/` | Upload, search, page viewer screens | api, via generated types |
 
 The API is the contract between the Python side and the TypeScript side. It
-is written down and agreed before either side is implemented (section 8).
+is written down and agreed before either side is implemented (§8).
 
 ## 6. Technology
 
@@ -126,6 +142,7 @@ is written down and agreed before either side is implemented (section 8).
 | Recognition, MVP | Claude API via the `anthropic` SDK, model `claude-opus-5-5` | Strong on handwriting, context-aware, returns structured output; no model to host |
 | Recognition, later | Local models via Hugging Face transformers (TrOCR, Florence-2, Qwen-VL family), PaddleOCR or docTR | Free, private, give positions; the comparison is the interesting experiment |
 | Storage | SQLite via the standard library, FTS5 with the trigram tokenizer | Zero setup; FTS5 confirmed available in the installed SQLite 3.50 |
+| Background processing | FastAPI background tasks in the MVP | One process, no broker; a queue is only needed if processing ever outgrows one machine |
 | API | FastAPI + uvicorn | Typed request and response models via pydantic; automatic OpenAPI schema the frontend generates types from |
 | Frontend | Vite + React + TypeScript | Most transferable choice; the Vite dev server proxies to the API |
 | Python quality | pytest, pyright, ruff | Tests, static types as module contracts, formatting |
@@ -136,23 +153,40 @@ Runtimes present on the machine as of 2026-12-01: Python 3.13.15, Node 24.19.
 None of the quality tools above are installed yet; the scaffold step installs
 them inside the project.
 
-## 7. Data model
+## 7. Data model and storage
+
+All state lives in one configurable data directory:
 
 ```
-notebooks
+<data>/
+  inkseek.db          SQLite database
+  originals/<hash>    uploaded files, written once, never modified
+  renders/<hash>.png  rendered pages
+  cache/<engine>/<hash>.json   recognition results
+```
+
+```
+documents
   id             integer primary key
-  name           text          -- from folder or file name
-  source_path    text unique   -- export file or folder
+  name           text          -- uploaded file name
+  content_hash   text unique   -- sha256 of the uploaded bytes
+  media_type     text          -- application/pdf, image/png, ...
+  original_path  text          -- under originals/
+  status         text          -- queued | processing | ready | failed
+  error          text          -- set when status = failed
+  page_count     integer
+  uploaded_at    text
 
 pages
   id             integer primary key
-  notebook_id    integer references notebooks
-  page_number    integer       -- 1-based within the notebook
+  document_id    integer references documents
+  page_number    integer       -- 1-based within the document
   content_hash   text          -- sha256 of the rendered page bitmap
-  image_path     text          -- rendered PNG on disk
+  image_path     text          -- under renders/
   width, height  integer       -- rendered pixel size
-  source_mtime   real          -- cheap change check before hashing
-  unique (notebook_id, page_number)
+  status         text          -- pending | ready | failed
+  error          text
+  unique (document_id, page_number)
 
 transcripts
   id             integer primary key
@@ -176,35 +210,41 @@ transcripts_fts  (virtual, fts5, tokenize = 'trigram')
 
 Notes
 
+- Uploading a file whose bytes were seen before returns the existing
+  document; nothing is reprocessed.
 - One page can have several transcripts, one per engine. Search uses the
-  engine marked active in configuration. This is what makes engine comparison
-  cheap later.
+  engine marked active in configuration.
 - Positions are stored as fractions of page size so the frontend can draw
   them over any rendering resolution.
-- The trigram tokenizer gives substring and misspelling tolerance directly in
+- The trigram tokenizer gives substring, phrase and misspelling tolerance in
   FTS5 with no second index.
 
 ## 8. API contract (draft, settled in step 2)
 
 ```
-GET /api/search?q=eigen&limit=20
-  -> { results: [ { page_id, notebook, page_number, score,
-                    snippet, thumbnail_url } ] }
+POST /api/documents                 multipart file upload
+  -> { id, name, status, page_count }        202 Accepted; processing starts
 
-GET /api/pages/{id}
-  -> { id, notebook, page_number, image_url, width, height,
-       transcript, spans: [ { text, x0, y0, x1, y1 } ] }
+GET  /api/documents                 -> { documents: [ { id, name, status, page_count, uploaded_at } ] }
+GET  /api/documents/{id}            -> { id, name, status, error, page_count,
+                                         pages: [ { id, page_number, status, thumbnail_url } ] }
+GET  /api/documents/{id}/original   -> the uploaded bytes, original media type
 
-GET /api/pages/{id}/image          -> image/png
-GET /api/notebooks                 -> { notebooks: [ { id, name, page_count } ] }
-GET /api/notebooks/{id}/pages      -> { pages: [ { id, page_number, thumbnail_url } ] }
+GET  /api/search?q=eigen&limit=20
+  -> { results: [ { page_id, document_id, document_name, page_number,
+                    score, snippet, thumbnail_url } ] }
+
+GET  /api/pages/{id}
+  -> { id, document_id, document_name, page_number, image_url,
+       width, height, transcript, spans: [ { text, x0, y0, x1, y1 } ] }
+GET  /api/pages/{id}/image          -> image/png
 ```
 
 `spans` is an empty list until I3 lands; the frontend treats it as optional
 from the start. FastAPI publishes the OpenAPI schema, and the frontend
 generates its TypeScript types from it so the two sides cannot silently drift.
 
-## 9. Recognition engine interface
+## 9. Internal interfaces
 
 ```python
 class Transcript:
@@ -217,6 +257,15 @@ class Engine(Protocol):
     id: str
     version: str
     def recognize(self, image: Image) -> Transcript: ...
+
+class Hit:
+    page_id: int
+    score: float
+    snippet: str
+
+class Searcher(Protocol):
+    def index(self, transcript_id: int, text: str) -> None: ...
+    def search(self, query: str, limit: int) -> list[Hit]: ...
 ```
 
 The Claude engine sends the page as an image with a short system prompt
@@ -229,18 +278,22 @@ Cost estimate for the Claude engine, to be measured in step 4: a page
 rendered at roughly 1500 px on the long side costs on the order of 1,500
 input tokens plus a few hundred output tokens. At current `claude-opus-5-5`
 pricing that is around two cents per page, so a few hundred pages of notes
-cost a few dollars, once. The cache means re-ingesting is free.
+cost a few dollars, once. The cache means reprocessing is free.
 
 ## 10. Key decisions and trade-offs
 
 | Decision | Alternative considered | Why this way |
 |---|---|---|
+| Upload through the UI is the primary input | Scan a synced folder from the command line | Matches the requirement; keeps all state under the app's control; folder import stays as I5 on the same code path |
+| Originals stored once, read-only, and served back | Treat the export folder as the source | Satisfies preservation and reliability directly; nothing after upload can damage an original |
+| Persistent on-disk store | Volatile per-session memory | Preserving originals is itself a persistence requirement; recognition is paid once; a tool with an empty index each launch is not useful. Tests point the store at a temporary directory |
+| Pages go to the Claude API for recognition | Local model from the start | Fastest path to a working system. Privacy cost is explicit: page images leave the machine. I2 provides a fully offline engine |
 | App-agnostic input via PDF and image exports | Read the notes app's own format or stroke data | Exports are universal; stroke data would be more accurate but ties the system to one app, and this one does not expose it |
 | Python backend plus TypeScript frontend | All TypeScript | Recognition and evaluation live in Python's ecosystem; the API boundary is a useful contract to practise |
-| Claude as the first engine | Start with a local model | Fastest path to a working system; local models are the comparison experiment |
-| Content hash as page identity | File path and mtime | Survives re-exports, renames, and reordering; mtime is only a cheap pre-check |
+| Background tasks in the API process | Separate worker and queue | One user, one machine; a queue adds moving parts with no benefit yet |
+| Content hash as page identity | File path and mtime | Survives re-exports and renames; makes the cache and deduplication trivial |
 | Cache keyed by engine version | Cache by page only | Changing the prompt or model must invalidate results, and only those results |
-| SQLite with FTS5 trigram | Separate search engine, or a vector store | One file, no server, misspelling tolerance built in; semantic search can be added later as an experiment |
+| SQLite with FTS5 trigram | Separate search engine, or a vector store | One file, no server, misspelling and phrase tolerance built in; semantic search is I7 behind `Searcher` |
 | Positions optional from day one | Add them when needed | Costs one table now, avoids a schema migration and frontend rewrite later |
 
 ## 11. Implementation steps
@@ -250,17 +303,18 @@ Each step is one commit, verifiable on its own, and the session stops after it.
 | Step | Deliverable | How to verify |
 |---|---|---|
 | 1 | Scaffold: `pyproject.toml`, virtual environment, `frontend/` Vite project, quality tools configured, `samples/` folder with a few exported pages, `.gitignore` | `pytest` and `npm test` both run and pass on a placeholder test |
-| 2 | API contract: pydantic response models and FastAPI routes returning fixed example data; frontend types generated from the OpenAPI schema | `curl /api/search?q=x` returns the example; `npm run gen-types` produces a file that compiles |
-| 3 | Rendering and hashing: PDF and image to PNG pages, content hash, `pages` and `notebooks` tables, `inkseek ingest` that records pages without recognizing them | Ingest the samples, inspect the SQLite file, re-run and see zero new pages |
-| 4 | Claude engine behind the `Engine` interface, disk cache, `inkseek ingest` fills `transcripts` | Transcripts in the database; second run makes zero API calls (log counter) |
-| 5 | FTS5 index and `inkseek search` on the command line | Query a known word and a misspelling of it; both return the page |
-| 6 | Search endpoint for real, search screen in the frontend | Type a query in the browser, see ranked results with snippets |
-| 7 | Page endpoints and the page viewer screen | Click a result, see the page image |
-| 8 | Evaluation: ground-truth transcripts for ~20 pages, script printing CER and WER per engine | Script runs and prints a table |
-| 9 | Second engine (local model), compared with the evaluation script | Table has two rows |
-| 10 | Positions from an engine that provides them, `spans` filled, highlighting in the viewer | Hits are outlined on the page image |
+| 2 | API contract: pydantic models and FastAPI routes from §8 returning fixed example data; frontend types generated from the OpenAPI schema | `curl /api/search?q=x` returns the example; `npm run gen-types` produces a file that compiles |
+| 3 | `store` and `documents`: schema, upload endpoint writing the original and a document row with status `queued`, original download endpoint | Upload a sample through curl; downloaded bytes match; document listed |
+| 4 | `render` and `processing` without recognition: pages rendered, hashed, recorded; status moves to `ready` | Upload a PDF, see page rows and PNGs; re-upload returns the same document with no work done |
+| 5 | Claude `Engine`, `cache`, processing fills `transcripts`; per-page failure recording | Transcripts in the database; re-upload makes zero API calls (log counter); a forced failure marks one page failed and the rest ready |
+| 6 | FTS5 `Searcher` and `inkseek search` on the command line | Keyword, misspelled keyword and phrase queries return the expected page |
+| 7 | Search endpoint for real; upload and search screens in the frontend with document status | Upload in the browser, watch status reach ready, search, see ranked results |
+| 8 | Page endpoints and the page viewer screen, with original download | Click a result, see the page; download the original |
+| 9 | Evaluation: ground-truth transcripts for ~20 pages, script printing CER and WER per engine | Script runs and prints a table |
+| 10 | Second engine (local model), compared with the evaluation script | Table has two rows |
+| 11 | Positions from an engine that provides them, `spans` filled, highlighting in the viewer | Hits are outlined on the page image |
 
-Steps 1 through 7 are the MVP. Steps 8 onward are improvements I1 to I4.
+Steps 1 through 8 are the MVP. Steps 9 onward are improvements I1 to I4.
 Later improvements get added to `docs/PLAN.md` when they are scheduled.
 
 ## 12. Evaluation
@@ -282,11 +336,12 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
 - **Positions from a vision model.** Claude does not return reliable
   coordinates. Mitigation: positions come from a separate engine or a line
   detector in I3; the schema already allows it.
-- **Export friction.** Exporting from the iPad is manual. Mitigation: I5
-  automates the laptop side; the iPad side stays manual.
-- **API cost surprises.** Mitigation: the cache, a per-run page cap in
+- **Background tasks die with the process.** A document left in
+  `processing` when the server stops is reset to `queued` on startup and
+  resumed; per-page status makes the resume cheap.
+- **API cost surprises.** Mitigation: the cache, a per-document page cap in
   configuration, and token usage logged per call.
-- **Open: sync folder.** Which service carries exports from the iPad to the
-  laptop. Affects only the path in configuration.
 - **Open: page rendering resolution.** Trade-off between recognition
-  accuracy and token cost. Step 4 measures two settings.
+  accuracy and token cost. Step 5 measures two settings.
+- **Open: cache and render retention.** Whether renders are regenerated on
+  demand or kept forever. Decided at step 4.

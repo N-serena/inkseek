@@ -2,6 +2,33 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-04 — Persistent on-disk store in one data directory
+
+Database, originals, renders and recognition cache live under one
+configurable directory. Volatile per-session memory was considered and
+rejected: preserving originals is itself a persistence requirement,
+recognition is paid for once, and an index that empties on restart is not
+useful. Tests point the store at a temporary directory.
+
+## 2026-12-04 — Originals are written once at upload and never modified
+
+Uploaded bytes are stored under their content hash and served back
+byte-identical. All processing works on rendered copies. This is how the
+reliability requirement (failures must not corrupt originals) is met.
+
+## 2026-12-04 — Upload through the UI is the primary input
+
+Replaces the earlier design of scanning a synced folder from the command
+line. Processing runs as a background task in the API process and each
+document carries a status (queued, processing, ready, failed). A
+command-line folder import remains as improvement I5 on the same code path.
+
+## 2026-12-04 — Page images are sent to the Claude API; recorded as a privacy cost
+
+The MVP engine sends every page image to Anthropic's API. Everything else
+stays on the machine and the API binds to localhost. The local engine in
+improvement I2 is the fully offline alternative.
+
 ## 2026-12-01 — Positions are optional in the schema from the start
 
 The `spans` table exists in the MVP schema and the API returns an empty list
@@ -10,15 +37,16 @@ highlighting lands.
 
 ## 2026-12-01 — SQLite with FTS5 trigram for search
 
-One file, no server, misspelling tolerance built in. Verified FTS5 is
-available in the SQLite bundled with the installed Python (3.50). A vector
-or semantic index is a later experiment, not a replacement.
+One file, no server, misspelling and phrase tolerance built in. Verified
+FTS5 is available in the SQLite bundled with the installed Python (3.50).
+Search sits behind a `Searcher` interface so a semantic or hybrid index can
+be added later as an experiment.
 
 ## 2026-12-01 — Claude API is the first recognition engine
 
 Fastest route to a working pipeline. Local open-source models are the
-comparison experiment (step 9), measured against the evaluation set from
-step 8. Default model `claude-opus-5-5`; results cached on disk keyed by
+comparison experiment (step 10), measured against the evaluation set from
+step 9. Default model `claude-opus-5-5`; results cached on disk keyed by
 page content hash, engine id and engine version.
 
 ## 2026-12-01 — Python backend, React + TypeScript frontend
