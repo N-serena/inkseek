@@ -1,22 +1,33 @@
-"""FastAPI application. Routes currently return fixed examples (docs/DESIGN.md section 8)."""
+"""FastAPI application. Document routes are real; search and page routes still
+return fixed examples until their steps land (docs/DESIGN.md section 11)."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import FastAPI, Query, UploadFile
-from fastapi.responses import Response
+from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, Response
 
-from inkseek import __version__
+from inkseek import __version__, documents
 from inkseek.api import examples
 from inkseek.api.models import (
     DocumentDetail,
     DocumentList,
+    DocumentSummary,
     PageDetail,
+    PageSummary,
     SearchResponse,
     UploadAccepted,
 )
+from inkseek.config import Settings
+from inkseek.store import DocumentRow, PageRow, Store
+
+NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
 
 
-def create_app() -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    settings.ensure_dirs()
+    store = Store(settings.db_path)
+
     # Built-in OpenTelemetry is off: nothing consumes it, and FastAPI 0.165's
     # telemetry fails against opentelemetry-api 1.46 at request time.
     app = FastAPI(
@@ -24,29 +35,63 @@ def create_app() -> FastAPI:
         version=__version__,
         telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False},
     )
+    app.state.settings = settings
+    app.state.store = store
 
-    @app.post("/api/documents", status_code=202, response_model=UploadAccepted)
+    def get_document_or_404(document_id: int) -> DocumentRow:
+        document = store.get_document(document_id)
+        if document is None:
+            raise HTTPException(404, "document not found")
+        return document
+
+    @app.post(
+        "/api/documents",
+        status_code=202,
+        response_model=UploadAccepted,
+        responses={415: {"description": "Not a PDF, PNG or JPEG"}},
+    )
     async def upload_document(file: UploadFile) -> UploadAccepted:
-        return examples.UPLOAD_ACCEPTED.model_copy(update={"name": file.filename or "upload"})
+        data = await file.read()
+        try:
+            document = documents.accept_upload(store, settings, filename=file.filename, data=data)
+        except documents.AlreadyExists as exc:
+            document = exc.document
+        except documents.UnsupportedMediaType as exc:
+            raise HTTPException(415, str(exc)) from exc
+        return UploadAccepted(
+            id=document.id,
+            name=document.name,
+            status=document.status,
+            page_count=document.page_count,
+        )
 
     @app.get("/api/documents", response_model=DocumentList)
     async def list_documents() -> DocumentList:
-        return examples.DOCUMENT_LIST
+        return DocumentList(documents=[_summary(doc) for doc in store.list_documents()])
 
-    @app.get("/api/documents/{document_id}", response_model=DocumentDetail)
+    @app.get("/api/documents/{document_id}", response_model=DocumentDetail, responses=NOT_FOUND)
     async def get_document(document_id: int) -> DocumentDetail:
-        return examples.DOCUMENT_DETAIL.model_copy(update={"id": document_id})
+        document = get_document_or_404(document_id)
+        return DocumentDetail(
+            id=document.id,
+            name=document.name,
+            status=document.status,
+            error=document.error,
+            page_count=document.page_count,
+            pages=[_page_summary(page) for page in store.list_pages(document.id)],
+        )
 
     @app.get(
         "/api/documents/{document_id}/original",
         response_class=Response,
-        responses={200: {"content": {"application/octet-stream": {}}}},
+        responses={200: {"content": {"application/octet-stream": {}}}, **NOT_FOUND},
     )
     async def get_original(document_id: int) -> Response:
-        return Response(
-            content=examples.ORIGINAL_BYTES,
-            media_type=examples.ORIGINAL_MEDIA_TYPE,
-            headers={"Content-Disposition": f'attachment; filename="document-{document_id}"'},
+        document = get_document_or_404(document_id)
+        return FileResponse(
+            documents.original_path(settings, document),
+            media_type=document.media_type,
+            filename=document.name,
         )
 
     @app.get("/api/search", response_model=SearchResponse)
@@ -73,4 +118,20 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+def _summary(document: DocumentRow) -> DocumentSummary:
+    return DocumentSummary(
+        id=document.id,
+        name=document.name,
+        status=document.status,
+        page_count=document.page_count,
+        uploaded_at=document.uploaded_at,
+    )
+
+
+def _page_summary(page: PageRow) -> PageSummary:
+    return PageSummary(
+        id=page.id,
+        page_number=page.page_number,
+        status=page.status,
+        thumbnail_url=examples.page_image_url(page.id),
+    )

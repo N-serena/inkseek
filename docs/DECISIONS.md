@@ -2,6 +2,20 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-04 — Media type comes from the file's leading bytes
+
+The upload route ignores the client's declared content type and sniffs the
+first bytes for PDF, PNG or JPEG signatures. Anything else is a 415 and
+nothing is written. The stored `media_type` is therefore always one the
+renderer can handle.
+
+## 2026-12-04 — One SQLite connection per store call
+
+`Store` opens and closes a connection inside each method, in WAL mode. The
+API handlers and the background processing thread (step 4) then share one
+store object without sharing a connection. Opening a connection to a local
+file costs well under a millisecond; a pool would be premature.
+
 ## 2026-12-04 — The OpenAPI schema is committed and checked, not fetched live
 
 `inkseek openapi` writes `frontend/src/api/openapi.json`; `npm run gen-types`

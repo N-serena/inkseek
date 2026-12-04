@@ -1,0 +1,185 @@
+"""SQLite schema and queries. See docs/DESIGN.md section 7.
+
+Each method opens its own connection, so the store can be used from request
+handlers and background threads alike.
+"""
+
+import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+DocumentStatus = Literal["queued", "processing", "ready", "failed"]
+PageStatus = Literal["pending", "ready", "failed"]
+
+SCHEMA = """
+create table if not exists documents (
+    id             integer primary key,
+    name           text not null,
+    content_hash   text not null unique,
+    media_type     text not null,
+    original_path  text not null,
+    status         text not null,
+    error          text,
+    page_count     integer,
+    uploaded_at    text not null
+);
+
+create table if not exists pages (
+    id             integer primary key,
+    document_id    integer not null references documents(id),
+    page_number    integer not null,
+    content_hash   text not null,
+    image_path     text not null,
+    width          integer not null,
+    height         integer not null,
+    status         text not null,
+    error          text,
+    unique (document_id, page_number)
+);
+
+create table if not exists transcripts (
+    id             integer primary key,
+    page_id        integer not null references pages(id),
+    engine         text not null,
+    engine_version text not null,
+    text           text not null,
+    created_at     text not null,
+    unique (page_id, engine, engine_version)
+);
+
+create table if not exists spans (
+    id             integer primary key,
+    transcript_id  integer not null references transcripts(id),
+    text           text not null,
+    x0 real not null, y0 real not null, x1 real not null, y1 real not null,
+    ordinal        integer not null
+);
+
+create virtual table if not exists transcripts_fts using fts5(
+    text, content = 'transcripts', content_rowid = 'id', tokenize = 'trigram'
+);
+"""
+
+
+@dataclass(frozen=True)
+class DocumentRow:
+    id: int
+    name: str
+    content_hash: str
+    media_type: str
+    original_path: str
+    status: DocumentStatus
+    error: str | None
+    page_count: int | None
+    uploaded_at: str
+
+
+@dataclass(frozen=True)
+class PageRow:
+    id: int
+    document_id: int
+    page_number: int
+    content_hash: str
+    image_path: str
+    width: int
+    height: int
+    status: PageStatus
+    error: str | None
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        with self.connect() as conn:
+            conn.executescript(SCHEMA)
+
+    @contextmanager
+    def connect(self) -> Generator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.path, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("pragma journal_mode = wal")
+        conn.execute("pragma foreign_keys = on")
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    # documents
+
+    def insert_document(
+        self, *, name: str, content_hash: str, media_type: str, original_path: str
+    ) -> DocumentRow:
+        with self.connect() as conn:
+            cursor = conn.execute(
+                """insert into documents
+                   (name, content_hash, media_type, original_path, status, uploaded_at)
+                   values (?, ?, ?, ?, 'queued', ?)""",
+                (name, content_hash, media_type, original_path, utc_now()),
+            )
+            assert cursor.lastrowid is not None
+            return self._document(conn, cursor.lastrowid)
+
+    def get_document(self, document_id: int) -> DocumentRow | None:
+        with self.connect() as conn:
+            row = conn.execute("select * from documents where id = ?", (document_id,)).fetchone()
+            return _document_row(row) if row else None
+
+    def get_document_by_hash(self, content_hash: str) -> DocumentRow | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "select * from documents where content_hash = ?", (content_hash,)
+            ).fetchone()
+            return _document_row(row) if row else None
+
+    def list_documents(self) -> list[DocumentRow]:
+        with self.connect() as conn:
+            rows = conn.execute("select * from documents order by uploaded_at desc, id desc")
+            return [_document_row(row) for row in rows]
+
+    def list_pages(self, document_id: int) -> list[PageRow]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "select * from pages where document_id = ? order by page_number", (document_id,)
+            )
+            return [_page_row(row) for row in rows]
+
+    @staticmethod
+    def _document(conn: sqlite3.Connection, document_id: int) -> DocumentRow:
+        row = conn.execute("select * from documents where id = ?", (document_id,)).fetchone()
+        return _document_row(row)
+
+
+def _document_row(row: sqlite3.Row) -> DocumentRow:
+    return DocumentRow(
+        id=row["id"],
+        name=row["name"],
+        content_hash=row["content_hash"],
+        media_type=row["media_type"],
+        original_path=row["original_path"],
+        status=row["status"],
+        error=row["error"],
+        page_count=row["page_count"],
+        uploaded_at=row["uploaded_at"],
+    )
+
+
+def _page_row(row: sqlite3.Row) -> PageRow:
+    return PageRow(
+        id=row["id"],
+        document_id=row["document_id"],
+        page_number=row["page_number"],
+        content_hash=row["content_hash"],
+        image_path=row["image_path"],
+        width=row["width"],
+        height=row["height"],
+        status=row["status"],
+        error=row["error"],
+    )

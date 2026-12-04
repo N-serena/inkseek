@@ -11,7 +11,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 |---|---|---|---|
 | 1 | Scaffold: Python project, Vite frontend, quality tools, samples folder | - | done |
 | 2 | API contract: response models, stub routes, generated frontend types | 1 | done |
-| 3 | `store` and `documents`: schema, upload endpoint, original download | 2 | todo |
+| 3 | `store` and `documents`: schema, upload endpoint, original download | 2 | done |
 | 4 | `render` and `processing` without recognition; page rows and PNGs; status | 3 | todo |
 | 5 | Claude `Engine`, `cache`, transcripts filled, per-page failure recording | 4 | todo |
 | 6 | FTS5 `Searcher` and `inkseek search` on the command line | 5 | todo |

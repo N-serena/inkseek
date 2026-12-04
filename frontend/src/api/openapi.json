@@ -46,6 +46,9 @@
               }
             }
           },
+          "415": {
+            "description": "Not a PDF, PNG or JPEG"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -85,6 +88,9 @@
               }
             }
           },
+          "404": {
+            "description": "Not found"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -119,6 +125,9 @@
             "content": {
               "application/octet-stream": {}
             }
+          },
+          "404": {
+            "description": "Not found"
           },
           "422": {
             "description": "Validation Error",
