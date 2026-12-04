@@ -17,7 +17,7 @@ from inkseek.api.models import (
 )
 from inkseek.config import Settings
 from inkseek.processing import Processor
-from tests.conftest import PDF_BYTES, PNG_BYTES, make_pdf
+from tests.conftest import PDF_BYTES, PNG_BYTES, FakeEngine, make_pdf
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "frontend" / "src" / "api" / "openapi.json"
 
@@ -35,12 +35,13 @@ def wait_for_processing(client: TestClient) -> None:
     assert processor.wait_idle(timeout=10), "processing did not finish in time"
 
 
-def test_upload_is_queued_then_processed(client: TestClient) -> None:
+def test_upload_is_queued_then_processed(client: TestClient, engine: FakeEngine) -> None:
     accepted = upload(client, "notes.pdf", make_pdf(["one", "two"]))
     assert accepted.status == "queued"
     assert accepted.page_count is None
 
     wait_for_processing(client)
+    assert engine.calls == 2
 
     listed = DocumentList.model_validate(client.get("/api/documents").json())
     assert [doc.id for doc in listed.documents] == [accepted.id]
@@ -93,10 +94,10 @@ def test_unknown_document_is_404(client: TestClient) -> None:
 
 
 def test_data_survives_app_restart(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as first:
+    with TestClient(create_app(settings, FakeEngine())) as first:
         accepted = upload(first, "notes.pdf", make_pdf(["x"]))
         wait_for_processing(first)
-    with TestClient(create_app(settings)) as reopened:
+    with TestClient(create_app(settings, FakeEngine())) as reopened:
         detail = DocumentDetail.model_validate(reopened.get(f"/api/documents/{accepted.id}").json())
         assert detail.status == "ready"
         assert len(detail.pages) == 1
@@ -132,7 +133,7 @@ def test_page_image_is_png(client: TestClient) -> None:
 def test_committed_schema_matches_app(settings: Settings) -> None:
     """The frontend generates its types from the committed schema; it must not drift."""
     committed = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    assert committed == create_app(settings).openapi(), (
+    assert committed == create_app(settings, FakeEngine()).openapi(), (
         "frontend/src/api/openapi.json is stale; regenerate it with: "
         "inkseek openapi > frontend/src/api/openapi.json"
     )

@@ -20,17 +20,20 @@ from inkseek.api.models import (
     UploadAccepted,
 )
 from inkseek.config import Settings
+from inkseek.engines import Engine
+from inkseek.engines.claude import ClaudeEngine
 from inkseek.processing import Processor
 from inkseek.store import DocumentRow, PageRow, Store
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     settings.ensure_dirs()
     store = Store(settings.db_path)
-    processor = Processor(store, settings)
+    engine = engine or ClaudeEngine(settings.claude_model)
+    processor = Processor(store, settings, engine)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -50,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.store = store
+    app.state.engine = engine
     app.state.processor = processor
 
     def get_document_or_404(document_id: int) -> DocumentRow:

@@ -22,6 +22,20 @@ python -m venv .venv
 cd frontend && npm install
 ```
 
+## Recognition
+
+Pages are transcribed with the Claude API. Set `ANTHROPIC_API_KEY` before running the
+server; without it every page fails with the SDK's credentials error and the document
+is marked failed. `INKSEEK_CLAUDE_MODEL` overrides the model (default `claude-opus-5-5`).
+
+To try the engine on one page without the server, store or cache:
+
+```
+inkseek recognize samples/page.pdf --page 1
+```
+
+It prints the transcript and logs the token usage of the call.
+
 ## Checks
 
 Python, from the repo root with the virtual environment active:

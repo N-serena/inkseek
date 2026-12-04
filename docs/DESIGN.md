@@ -259,7 +259,7 @@ class Transcript:
 class Engine(Protocol):
     id: str
     version: str
-    def recognize(self, image: Image) -> Transcript: ...
+    def recognize(self, png: bytes) -> Transcript: ...
 
 class Hit:
     page_id: int
@@ -344,7 +344,9 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
   resumed; per-page status makes the resume cheap.
 - **API cost surprises.** Mitigation: the cache, a per-document page cap in
   configuration, and token usage logged per call.
-- **Open: page rendering resolution.** Trade-off between recognition
-  accuracy and token cost. Step 5 measures two settings.
+- **Page rendering resolution.** Decided at step 5: the Claude engine fits
+  the image to 1568 px on the long side before sending, which is the size the
+  API scales to anyway, so the render DPI only affects the viewer. Accuracy at
+  lower resolutions is measured in step 9 (see `DECISIONS.md`).
 - **Render retention.** Decided at step 4: renders are kept under their
   content hash and never deleted by the app (see `DECISIONS.md`).

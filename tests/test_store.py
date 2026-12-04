@@ -1,4 +1,5 @@
 from inkseek.config import Settings
+from inkseek.engines import Span
 from inkseek.store import Store
 
 
@@ -85,3 +86,44 @@ def test_upsert_page_inserts_then_replaces(store: Store) -> None:
     assert replaced.id == first.id
     assert (replaced.content_hash, replaced.status, replaced.error) == ("h2", "failed", "oops")
     assert store.list_pages(doc.id) == [replaced]
+
+
+def test_transcript_upsert_replaces_text_and_spans(store: Store) -> None:
+    doc = store.insert_document(
+        name="a.pdf", content_hash="a", media_type="application/pdf", original_path="originals/a"
+    )
+    page = store.upsert_page(
+        document_id=doc.id,
+        page_number=1,
+        content_hash="h1",
+        image_path="renders/h1.png",
+        width=10,
+        height=20,
+        status="pending",
+    )
+    assert store.get_transcript(page.id, "fake", "1") is None
+
+    first = store.upsert_transcript(
+        page_id=page.id,
+        engine="fake",
+        engine_version="1",
+        text="one",
+        spans=[Span("one", 0.0, 0.0, 0.5, 0.1), Span("two", 0.0, 0.1, 0.5, 0.2)],
+    )
+    assert first.text == "one"
+    assert [span.text for span in store.list_spans(first.id)] == ["one", "two"]
+
+    second = store.upsert_transcript(
+        page_id=page.id, engine="fake", engine_version="1", text="uno", spans=[]
+    )
+    assert second.id == first.id
+    assert store.get_transcript(page.id, "fake", "1") == second
+    assert second.text == "uno"
+    assert store.list_spans(second.id) == []
+
+    other = store.upsert_transcript(page_id=page.id, engine="fake", engine_version="2", text="x")
+    assert [t.id for t in store.list_transcripts(page.id)] == [second.id, other.id]
+
+    store.set_page_status(page.id, "ready")
+    refreshed = store.get_page(page.id)
+    assert refreshed is not None and refreshed.status == "ready"

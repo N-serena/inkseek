@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -27,11 +28,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     commands.add_parser("openapi", help="print the API schema as JSON")
+
+    recognize = commands.add_parser(
+        "recognize", help="transcribe one page with the Claude engine and print the result"
+    )
+    recognize.add_argument("file", type=Path, help="a PDF or image")
+    recognize.add_argument("--page", type=int, default=1, help="1-based page number (PDF)")
+    recognize.add_argument(
+        "--model", help="model id (default: $INKSEEK_CLAUDE_MODEL or the built-in default)"
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "serve":
         import uvicorn
 
@@ -55,5 +66,26 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(schema, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
         return 0
+    if args.command == "recognize":
+        return recognize_page(args.file, args.page, args.model)
     build_parser().print_help()
+    return 0
+
+
+def recognize_page(file: Path, page_number: int, model: str | None) -> int:
+    """Render one page and run it through the engine, bypassing store and cache."""
+    from inkseek import documents, render
+    from inkseek.engines.claude import ClaudeEngine
+
+    settings = Settings.from_env()
+    media_type = documents.sniff_media_type(file.read_bytes())
+    pages = render.render(file, media_type, dpi=settings.render_dpi)
+    rendered = next((page for page in pages if page.page_number == page_number), None)
+    if rendered is None:
+        print(f"{file} has no page {page_number}", file=sys.stderr)
+        return 1
+    engine = ClaudeEngine(model or settings.claude_model)
+    print(f"{rendered.width}x{rendered.height} px, engine {engine.version}", file=sys.stderr)
+    transcript = engine.recognize(rendered.png)
+    print(transcript.text)
     return 0

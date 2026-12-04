@@ -5,12 +5,14 @@ handlers and background threads alike.
 """
 
 import sqlite3
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
+
+from inkseek.engines import Span
 
 DocumentStatus = Literal["queued", "processing", "ready", "failed"]
 PageStatus = Literal["pending", "ready", "failed"]
@@ -89,6 +91,16 @@ class PageRow:
     height: int
     status: PageStatus
     error: str | None
+
+
+@dataclass(frozen=True)
+class TranscriptRow:
+    id: int
+    page_id: int
+    engine: str
+    engine_version: str
+    text: str
+    created_at: str
 
 
 def utc_now() -> str:
@@ -220,6 +232,80 @@ class Store:
             ).fetchone()
             return _page_row(row)
 
+    def set_page_status(
+        self, page_id: int, status: PageStatus, *, error: str | None = None
+    ) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "update pages set status = ?, error = ? where id = ?", (status, error, page_id)
+            )
+
+    # transcripts
+
+    def upsert_transcript(
+        self,
+        *,
+        page_id: int,
+        engine: str,
+        engine_version: str,
+        text: str,
+        spans: Sequence[Span] = (),
+    ) -> TranscriptRow:
+        """Insert the transcript, or replace its text and spans if this engine already has one."""
+        with self.connect() as conn:
+            conn.execute("begin")
+            conn.execute(
+                """insert into transcripts (page_id, engine, engine_version, text, created_at)
+                   values (?, ?, ?, ?, ?)
+                   on conflict (page_id, engine, engine_version) do update set
+                     text = excluded.text,
+                     created_at = excluded.created_at""",
+                (page_id, engine, engine_version, text, utc_now()),
+            )
+            row = conn.execute(
+                "select * from transcripts where page_id = ? and engine = ? and engine_version = ?",
+                (page_id, engine, engine_version),
+            ).fetchone()
+            transcript_id = row["id"]
+            conn.execute("delete from spans where transcript_id = ?", (transcript_id,))
+            conn.executemany(
+                """insert into spans (transcript_id, text, x0, y0, x1, y1, ordinal)
+                   values (?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    (transcript_id, span.text, span.x0, span.y0, span.x1, span.y1, ordinal)
+                    for ordinal, span in enumerate(spans)
+                ],
+            )
+            conn.execute("commit")
+            return _transcript_row(row)
+
+    def get_transcript(
+        self, page_id: int, engine: str, engine_version: str
+    ) -> TranscriptRow | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "select * from transcripts where page_id = ? and engine = ? and engine_version = ?",
+                (page_id, engine, engine_version),
+            ).fetchone()
+            return _transcript_row(row) if row else None
+
+    def list_transcripts(self, page_id: int) -> list[TranscriptRow]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "select * from transcripts where page_id = ? order by id", (page_id,)
+            )
+            return [_transcript_row(row) for row in rows]
+
+    def list_spans(self, transcript_id: int) -> list[Span]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "select * from spans where transcript_id = ? order by ordinal", (transcript_id,)
+            )
+            return [
+                Span(text=row["text"], x0=row["x0"], y0=row["y0"], x1=row["x1"], y1=row["y1"])
+                for row in rows
+            ]
+
     @staticmethod
     def _document(conn: sqlite3.Connection, document_id: int) -> DocumentRow:
         row = conn.execute("select * from documents where id = ?", (document_id,)).fetchone()
@@ -251,4 +337,15 @@ def _page_row(row: sqlite3.Row) -> PageRow:
         height=row["height"],
         status=row["status"],
         error=row["error"],
+    )
+
+
+def _transcript_row(row: sqlite3.Row) -> TranscriptRow:
+    return TranscriptRow(
+        id=row["id"],
+        page_id=row["page_id"],
+        engine=row["engine"],
+        engine_version=row["engine_version"],
+        text=row["text"],
+        created_at=row["created_at"],
     )

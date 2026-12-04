@@ -1,4 +1,5 @@
 # pyright: reportUnknownMemberType=false
+import hashlib
 import io
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,7 +11,30 @@ from PIL import Image
 
 from inkseek.api.app import create_app
 from inkseek.config import Settings
+from inkseek.engines import RecognitionError, Transcript
 from inkseek.store import Store
+
+
+class FakeEngine:
+    """Deterministic engine: the transcript names the image, and calls are counted."""
+
+    id = "fake"
+    version = "1"
+
+    def __init__(self, fail_calls: set[int] | None = None) -> None:
+        self.calls = 0
+        self.fail_calls = fail_calls or set()
+
+    def recognize(self, png: bytes) -> Transcript:
+        self.calls += 1
+        if self.calls in self.fail_calls:
+            raise RecognitionError(f"fake failure on call {self.calls}")
+        digest = hashlib.sha256(png).hexdigest()[:12]
+        return Transcript(
+            text=f"first line {digest}\nsecond line",
+            engine=self.id,
+            engine_version=self.version,
+        )
 
 
 @pytest.fixture
@@ -26,9 +50,14 @@ def store(settings: Settings) -> Store:
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
+def engine() -> FakeEngine:
+    return FakeEngine()
+
+
+@pytest.fixture
+def client(settings: Settings, engine: FakeEngine) -> Iterator[TestClient]:
     # The context manager runs the lifespan, which starts the processing thread.
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings, engine)) as client:
         yield client
 
 

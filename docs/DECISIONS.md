@@ -2,6 +2,32 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-04 — The Claude engine fits the page to 1568 px before sending it
+
+The API scales any image above 1568 px on its longer side down to that size
+before counting tokens, so sending more pixels costs upload time and nothing
+else. The engine resizes to fit; the render resolution stays at 150 dpi for
+the viewer. This closes the open question on rendering resolution for the
+Claude engine: above roughly 130 dpi for A4 the engine sees the same image.
+Accuracy at lower resolutions is a step 9 measurement.
+
+Also fixed in the engine: effort `low` (transcription needs little reasoning;
+step 9 can compare), structured output `{lines: [...]}` so the transcript
+parses without guessing, and a server-side fallback on safety refusals so a
+declined page is retried on another model inside the same request. The
+engine version is `<model>-p<prompt revision>`, so a prompt change invalidates
+only that engine's cache entries.
+
+## 2026-12-04 — Engines take PNG bytes; cache is `cache/<engine>/<version>/<hash>.json`
+
+`Engine.recognize` takes the rendered PNG bytes, which is what the Claude API
+wants and what a local model decodes in one line. The cache keys on page
+content hash, engine id and engine version as directories, so a version can
+be deleted with one `rm`. A page is skipped on re-run only when it is ready,
+its render hash is unchanged, and a transcript from the current engine
+version exists; a new engine version therefore recognizes every page again
+(through the cache if it has seen the page).
+
 ## 2026-12-04 — Renders are kept, keyed by page content hash
 
 A rendered page lives at `renders/<hash>.png` and is never deleted by the
