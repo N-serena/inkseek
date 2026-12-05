@@ -1,5 +1,11 @@
 // Thin fetch wrappers over the API, typed with the generated schema.
-import type { DocumentList, SearchResponse, UploadAccepted } from './index'
+import type {
+  DocumentDetail,
+  DocumentList,
+  PageDetail,
+  SearchResponse,
+  UploadAccepted,
+} from './index'
 
 export class ApiError extends Error {
   readonly status: number
@@ -37,6 +43,18 @@ export function uploadDocument(file: File): Promise<UploadAccepted> {
 
 export function listDocuments(): Promise<DocumentList> {
   return request('/api/documents')
+}
+
+export function getDocument(documentId: number): Promise<DocumentDetail> {
+  return request(`/api/documents/${documentId}`)
+}
+
+export function originalUrl(documentId: number): string {
+  return `/api/documents/${documentId}/original`
+}
+
+export function getPage(pageId: number): Promise<PageDetail> {
+  return request(`/api/pages/${pageId}`)
 }
 
 export function search(q: string, limit = 20): Promise<SearchResponse> {

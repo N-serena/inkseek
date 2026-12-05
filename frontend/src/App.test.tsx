@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import App, { POLL_INTERVAL_MS } from './App'
-import type { DocumentList, SearchResponse } from './api'
+import type { DocumentDetail, DocumentList, PageDetail, SearchResponse } from './api'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
@@ -34,6 +34,32 @@ const hits: SearchResponse = {
   ],
 }
 
+const detail: DocumentDetail = {
+  id: 1,
+  name: 'algebra.pdf',
+  status: 'ready',
+  error: null,
+  page_count: 2,
+  pages: [
+    { id: 6, page_number: 1, status: 'ready', thumbnail_url: '/api/pages/6/image' },
+    { id: 7, page_number: 2, status: 'ready', thumbnail_url: '/api/pages/7/image' },
+  ],
+}
+
+const page: PageDetail = {
+  id: 7,
+  document_id: 1,
+  document_name: 'algebra.pdf',
+  page_number: 2,
+  status: 'ready',
+  error: null,
+  image_url: '/api/pages/7/image',
+  width: 1240,
+  height: 1754,
+  transcript: 'Eigenvalues\nThe roots of det(A - λI) = 0',
+  spans: [],
+}
+
 function stubApi(responses: Record<string, () => unknown>) {
   const fetchMock = vi.fn((url: string) => {
     const path = url.split('?')[0]
@@ -49,6 +75,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  window.location.hash = ''
 })
 
 test('lists documents with their status and shows search results', async () => {
@@ -58,6 +85,9 @@ test('lists documents with their status and shows search results', async () => {
 
   expect(await screen.findByText('algebra.pdf')).toBeTruthy()
   expect(screen.getByText('ready').className).toContain('status-ready')
+  expect(screen.getByRole('link', { name: 'download' }).getAttribute('href')).toBe(
+    '/api/documents/1/original',
+  )
 
   fireEvent.change(screen.getByLabelText('Search query'), { target: { value: 'eigen' } })
   fireEvent.submit(screen.getByRole('search'))
@@ -65,6 +95,9 @@ test('lists documents with their status and shows search results', async () => {
   expect(await screen.findByText('Eigenvalues and eigenvectors')).toBeTruthy()
   expect(screen.getByText('page 2')).toBeTruthy()
   expect(screen.getByText('0.85')).toBeTruthy()
+  expect(
+    screen.getByRole('link', { name: /Eigenvalues and eigenvectors/ }).getAttribute('href'),
+  ).toBe('#/pages/7')
 })
 
 test('polls while a document is processing and stops once it is ready', async () => {
@@ -93,4 +126,35 @@ test('polls while a document is processing and stops once it is ready', async ()
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3)
   })
   expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+test('the page route shows the image, transcript, neighbours and the original download', async () => {
+  stubApi({
+    '/api/documents': () => ready,
+    '/api/documents/1': () => detail,
+    '/api/pages/7': () => page,
+  })
+
+  render(<App />)
+  await act(async () => {
+    window.location.hash = '#/pages/7'
+  })
+
+  expect(await screen.findByText('page 2 of 2')).toBeTruthy()
+  expect(screen.getByText('The roots of det(A - λI) = 0', { exact: false })).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'algebra.pdf, page 2' }).getAttribute('src')).toBe(
+    '/api/pages/7/image',
+  )
+  expect(screen.getByRole('link', { name: 'previous' }).getAttribute('href')).toBe('#/pages/6')
+  expect(screen.queryByRole('link', { name: 'next' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Download original' }).getAttribute('href')).toBe(
+    '/api/documents/1/original',
+  )
+  // The home screen is hidden, so its search form is out of the accessibility tree.
+  expect(screen.queryByRole('search')).toBeNull()
+
+  await act(async () => {
+    window.location.hash = '#/'
+  })
+  expect(await screen.findByRole('search')).toBeTruthy()
 })

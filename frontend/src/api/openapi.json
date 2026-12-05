@@ -197,6 +197,7 @@
     "/api/pages/{page_id}": {
       "get": {
         "summary": "Get Page",
+        "description": "The page with the transcript of the configured engine, the one search reads.",
         "operationId": "get_page_api_pages__page_id__get",
         "parameters": [
           {
@@ -219,6 +220,9 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not found"
           },
           "422": {
             "description": "Validation Error",
@@ -254,6 +258,9 @@
             "content": {
               "image/png": {}
             }
+          },
+          "404": {
+            "description": "Not found"
           },
           "422": {
             "description": "Validation Error",
@@ -440,6 +447,26 @@
             "type": "integer",
             "title": "Page Number"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
           "image_url": {
             "type": "string",
             "title": "Image Url"
@@ -477,6 +504,8 @@
           "document_id",
           "document_name",
           "page_number",
+          "status",
+          "error",
           "image_url",
           "width",
           "height",

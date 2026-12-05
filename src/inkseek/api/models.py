@@ -72,6 +72,8 @@ class PageDetail(BaseModel):
     document_id: int
     document_name: str
     page_number: int
+    status: PageStatus
+    error: str | None
     image_url: str
     width: int
     height: int

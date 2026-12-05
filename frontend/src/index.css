@@ -198,3 +198,79 @@ button:disabled {
 .error {
   color: var(--fail);
 }
+
+a {
+  color: var(--accent);
+}
+
+.results .result {
+  display: flex;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.results .result:hover .result-doc {
+  text-decoration: underline;
+}
+
+.result-thumb {
+  flex: none;
+  width: 56px;
+  height: 72px;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+.result-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-nav {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0;
+}
+
+.page-view h2 {
+  margin-top: 0;
+}
+
+.page-position {
+  display: flex;
+  gap: 16px;
+  margin: 0 0 16px;
+  color: var(--text-muted);
+}
+
+.page-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .page-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.page-body img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+.transcript pre {
+  margin: 0;
+  padding: 12px;
+  font: inherit;
+  white-space: pre-wrap;
+  background: var(--panel);
+  border-radius: 6px;
+}

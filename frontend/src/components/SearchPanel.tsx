@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 
 import type { SearchHit } from '../api'
 import { ApiError, search } from '../api/client'
+import { pageHref } from '../route'
 
 export default function SearchPanel() {
   const [query, setQuery] = useState('')
@@ -45,12 +46,17 @@ export default function SearchPanel() {
         <ol className="results">
           {results.map((hit) => (
             <li key={hit.page_id}>
-              <div className="result-head">
-                <span className="result-doc">{hit.document_name}</span>
-                <span className="result-page">page {hit.page_number}</span>
-                <span className="result-score">{hit.score.toFixed(2)}</span>
-              </div>
-              <p className="result-snippet">{hit.snippet}</p>
+              <a className="result" href={pageHref(hit.page_id)}>
+                <img className="result-thumb" src={hit.thumbnail_url} alt="" loading="lazy" />
+                <div className="result-body">
+                  <div className="result-head">
+                    <span className="result-doc">{hit.document_name}</span>
+                    <span className="result-page">page {hit.page_number}</span>
+                    <span className="result-score">{hit.score.toFixed(2)}</span>
+                  </div>
+                  <p className="result-snippet">{hit.snippet}</p>
+                </div>
+              </a>
             </li>
           ))}
         </ol>

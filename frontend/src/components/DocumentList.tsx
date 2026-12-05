@@ -1,4 +1,5 @@
 import type { DocumentSummary } from '../api'
+import { originalUrl } from '../api/client'
 
 type Props = {
   documents: DocumentSummary[]
@@ -16,6 +17,7 @@ export default function DocumentList({ documents }: Props) {
           <th>Status</th>
           <th>Pages</th>
           <th>Uploaded</th>
+          <th>Original</th>
         </tr>
       </thead>
       <tbody>
@@ -27,6 +29,11 @@ export default function DocumentList({ documents }: Props) {
             </td>
             <td>{document.page_count ?? '–'}</td>
             <td>{formatTime(document.uploaded_at)}</td>
+            <td>
+              <a href={originalUrl(document.id)} download={document.name}>
+                download
+              </a>
+            </td>
           </tr>
         ))}
       </tbody>

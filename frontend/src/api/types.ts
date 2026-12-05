@@ -80,7 +80,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Page */
+        /**
+         * Get Page
+         * @description The page with the transcript of the configured engine, the one search reads.
+         */
         get: operations["get_page_api_pages__page_id__get"];
         put?: never;
         post?: never;
@@ -173,6 +176,13 @@ export interface components {
             document_name: string;
             /** Page Number */
             page_number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "ready" | "failed";
+            /** Error */
+            error: string | null;
             /** Image Url */
             image_url: string;
             /** Width */
@@ -460,6 +470,13 @@ export interface operations {
                     "application/json": components["schemas"]["PageDetail"];
                 };
             };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -490,6 +507,13 @@ export interface operations {
                 content: {
                     "image/png": unknown;
                 };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

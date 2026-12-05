@@ -1,5 +1,4 @@
-"""FastAPI application. Document and search routes are real; page routes still
-return fixed examples until their steps land (docs/DESIGN.md section 11)."""
+"""FastAPI application: the routes in docs/DESIGN.md section 8."""
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -9,7 +8,6 @@ from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from inkseek import __version__, documents
-from inkseek.api import examples
 from inkseek.api.models import (
     DocumentDetail,
     DocumentList,
@@ -18,6 +16,7 @@ from inkseek.api.models import (
     PageSummary,
     SearchHit,
     SearchResponse,
+    Span,
     UploadAccepted,
 )
 from inkseek.config import Settings
@@ -27,6 +26,10 @@ from inkseek.search import FtsSearcher
 from inkseek.store import DocumentRow, PageRow, Store
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
+
+
+def page_image_url(page_id: int) -> str:
+    return f"/api/pages/{page_id}/image"
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
@@ -64,6 +67,12 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         if document is None:
             raise HTTPException(404, "document not found")
         return document
+
+    def get_page_or_404(page_id: int) -> PageRow:
+        page = store.get_page(page_id)
+        if page is None:
+            raise HTTPException(404, "page not found")
+        return page
 
     @app.post(
         "/api/documents",
@@ -137,24 +146,44 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                     page_number=page.page_number,
                     score=hit.score,
                     snippet=hit.snippet,
-                    thumbnail_url=examples.page_image_url(page.id),
+                    thumbnail_url=page_image_url(page.id),
                 )
             )
         return SearchResponse(results=results)
 
-    @app.get("/api/pages/{page_id}", response_model=PageDetail)
+    @app.get("/api/pages/{page_id}", response_model=PageDetail, responses=NOT_FOUND)
     async def get_page(page_id: int) -> PageDetail:
-        return examples.PAGE_DETAIL.model_copy(
-            update={"id": page_id, "image_url": examples.page_image_url(page_id)}
+        """The page with the transcript of the configured engine, the one search reads."""
+        page = get_page_or_404(page_id)
+        document = get_document_or_404(page.document_id)
+        transcript = store.get_transcript(page.id, engine.id, engine.version)
+        spans = store.list_spans(transcript.id) if transcript else []
+        return PageDetail(
+            id=page.id,
+            document_id=document.id,
+            document_name=document.name,
+            page_number=page.page_number,
+            status=page.status,
+            error=page.error,
+            image_url=page_image_url(page.id),
+            width=page.width,
+            height=page.height,
+            transcript=transcript.text if transcript else None,
+            spans=[Span(text=s.text, x0=s.x0, y0=s.y0, x1=s.x1, y1=s.y1) for s in spans],
         )
 
     @app.get(
         "/api/pages/{page_id}/image",
         response_class=Response,
-        responses={200: {"content": {"image/png": {}}}},
+        responses={200: {"content": {"image/png": {}}}, **NOT_FOUND},
     )
     async def get_page_image(page_id: int) -> Response:
-        return Response(content=examples.PAGE_IMAGE_PNG, media_type="image/png")
+        page = get_page_or_404(page_id)
+        image = settings.data_dir / page.image_path
+        # A page that failed before its render was written has no image yet.
+        if not page.image_path or not image.is_file():
+            raise HTTPException(404, "page image not found")
+        return FileResponse(image, media_type="image/png")
 
     return app
 
@@ -174,5 +203,5 @@ def _page_summary(page: PageRow) -> PageSummary:
         id=page.id,
         page_number=page.page_number,
         status=page.status,
-        thumbnail_url=examples.page_image_url(page.id),
+        thumbnail_url=page_image_url(page.id),
     )

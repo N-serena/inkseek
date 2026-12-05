@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { ApiError, listDocuments, search, uploadDocument } from './client'
+import { ApiError, getPage, listDocuments, originalUrl, search, uploadDocument } from './client'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -38,6 +38,16 @@ test('uploadDocument posts the file as multipart form data', async () => {
   expect(url).toBe('/api/documents')
   expect(init.method).toBe('POST')
   expect((init.body as FormData).get('file')).toBeInstanceOf(File)
+})
+
+test('page and original URLs follow the contract', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 7 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await getPage(7)
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/pages/7', undefined)
+  expect(originalUrl(3)).toBe('/api/documents/3/original')
 })
 
 test('an error response becomes an ApiError carrying the detail', async () => {

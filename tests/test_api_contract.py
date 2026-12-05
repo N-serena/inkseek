@@ -1,17 +1,20 @@
 """The routes and shapes in docs/DESIGN.md section 8."""
 
+import io
 import json
 from pathlib import Path
 from typing import cast
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from inkseek.api.app import create_app
 from inkseek.api.models import (
     DocumentDetail,
     DocumentList,
     PageDetail,
+    PageSummary,
     SearchResponse,
     UploadAccepted,
 )
@@ -33,6 +36,10 @@ def upload(client: TestClient, name: str, data: bytes) -> UploadAccepted:
 def wait_for_processing(client: TestClient) -> None:
     processor = cast(Processor, cast(FastAPI, client.app).state.processor)
     assert processor.wait_idle(timeout=10), "processing did not finish in time"
+
+
+def pages_of(client: TestClient, document_id: int) -> list[PageSummary]:
+    return DocumentDetail.model_validate(client.get(f"/api/documents/{document_id}").json()).pages
 
 
 def test_upload_is_queued_then_processed(client: TestClient, engine: FakeEngine) -> None:
@@ -135,18 +142,46 @@ def test_search_requires_query(client: TestClient) -> None:
     assert client.get("/api/search", params={"q": "x", "limit": 0}).status_code == 422
 
 
-def test_page_detail(client: TestClient) -> None:
-    body = PageDetail.model_validate(client.get("/api/pages/2").json())
-    assert body.id == 2
-    assert body.image_url == "/api/pages/2/image"
-    assert isinstance(body.spans, list)
+def test_page_detail_and_image(client: TestClient) -> None:
+    accepted = upload(client, "notes.pdf", make_pdf(["one", "two"]))
+    wait_for_processing(client)
+    second = pages_of(client, accepted.id)[1]
 
+    body = PageDetail.model_validate(client.get(f"/api/pages/{second.id}").json())
+    assert body.document_id == accepted.id
+    assert body.document_name == "notes.pdf"
+    assert body.page_number == 2
+    assert body.status == "ready"
+    assert body.error is None
+    assert body.image_url == f"/api/pages/{second.id}/image"
+    assert body.transcript is not None
+    assert "second line" in body.transcript
+    assert body.spans == []
 
-def test_page_image_is_png(client: TestClient) -> None:
-    response = client.get("/api/pages/2/image")
+    response = client.get(body.image_url)
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
-    assert response.content.startswith(b"\x89PNG")
+    with Image.open(io.BytesIO(response.content)) as image:
+        assert image.format == "PNG"
+        assert image.size == (body.width, body.height)
+
+
+def test_failed_page_reports_its_error_and_keeps_its_image(settings: Settings) -> None:
+    with TestClient(create_app(settings, FakeEngine(fail_calls={1}))) as client:
+        accepted = upload(client, "notes.pdf", make_pdf(["one", "two"]))
+        wait_for_processing(client)
+        first = pages_of(client, accepted.id)[0]
+
+        body = PageDetail.model_validate(client.get(f"/api/pages/{first.id}").json())
+        assert body.status == "failed"
+        assert body.error == "fake failure on call 1"
+        assert body.transcript is None
+        assert client.get(body.image_url).status_code == 200
+
+
+def test_unknown_page_is_404(client: TestClient) -> None:
+    assert client.get("/api/pages/999").status_code == 404
+    assert client.get("/api/pages/999/image").status_code == 404
 
 
 def test_committed_schema_matches_app(settings: Settings) -> None:

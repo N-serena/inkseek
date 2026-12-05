@@ -33,7 +33,8 @@ cd frontend && npm run dev
 ```
 
 Open http://localhost:5173, upload PDF or image exports, watch the status column,
-and search once documents are ready.
+and search once documents are ready. A result opens the page viewer: the page image,
+its transcript, links to the neighbouring pages and a download of the original file.
 
 ## Recognition
 

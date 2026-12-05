@@ -235,9 +235,9 @@ GET  /api/search?q=eigen&limit=20
                     score, snippet, thumbnail_url } ] }
 
 GET  /api/pages/{id}
-  -> { id, document_id, document_name, page_number, image_url,
+  -> { id, document_id, document_name, page_number, status, error, image_url,
        width, height, transcript, spans: [ { text, x0, y0, x1, y1 } ] }
-GET  /api/pages/{id}/image          -> image/png
+GET  /api/pages/{id}/image          -> image/png; 404 if the render was never written
 ```
 
 `spans` is an empty list until I3 lands; the frontend treats it as optional

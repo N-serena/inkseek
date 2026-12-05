@@ -16,7 +16,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 5 | Claude `Engine`, `cache`, transcripts filled, per-page failure recording | 4 | done |
 | 6 | FTS5 `Searcher` and `inkseek search` on the command line | 5 | done |
 | 7 | Search endpoint; upload and search screens with document status | 6 | done |
-| 8 | Page endpoints and page viewer screen, original download in UI | 4 | todo |
+| 8 | Page endpoints and page viewer screen, original download in UI | 4 | done |
 
 ## Improvements
 
@@ -38,3 +38,6 @@ I8 model tier comparison, I9 diagrams and formulas. See `DESIGN.md` §4.3.
   `inkseek reindex`. Documents processed before step 5 are `ready` without
   transcripts; re-upload them or delete the data directory. No migration is
   planned for development data.
+- The MVP (steps 1 to 8) has run end to end only on seeded transcripts. The first
+  real check is the step 5 question above: recognize the samples with a key, then
+  search and open a result in the browser.

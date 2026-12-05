@@ -2,6 +2,21 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-05 — The page viewer is a hash route; page detail carries status and error
+
+The frontend picks its screen from the URL hash: `#/pages/{id}` shows a page,
+anything else the search screen. A result is then a plain link, so it opens in
+a new tab and the back button returns to the results. A router library was
+rejected for two routes. The search screen stays mounted, hidden, while a page
+is open, so its results and the status polling survive the visit.
+
+`GET /api/pages/{id}` returns the transcript of the configured engine and
+version, the same one search reads, so the viewer shows the text that matched.
+The contract gained `status` and `error` on the page, which lets the viewer say
+why a page has no transcript instead of showing an empty panel. The image route
+serves the stored render and is a 404 when a page failed before its render was
+written. The fixed example module from step 2 is gone; every route is real.
+
 ## 2026-12-05 — The UI polls the document list only while something is in progress
 
 The page fetches the document list on load and after each upload from the
