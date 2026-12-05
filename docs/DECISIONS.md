@@ -2,6 +2,19 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-05 — The UI polls the document list only while something is in progress
+
+The page fetches the document list on load and after each upload from the
+form, and every two seconds while any document is queued or processing.
+Once everything is ready or failed it stops. Server-sent events or a
+websocket were considered and rejected: one user watching a handful of
+documents does not justify a second transport. A document uploaded by
+other means (curl, the CLI later) appears on the next reload or upload.
+
+The frontend is one page with a search panel above the document table, and
+the thin API client in `src/api/client.ts` is the only place `fetch` is
+called, typed from the generated schema.
+
 ## 2026-12-05 — Triggers keep the FTS index in step; the searcher only reads
 
 `transcripts_fts` is an external-content FTS5 table, which must be told the

@@ -104,10 +104,29 @@ def test_data_survives_app_restart(settings: Settings) -> None:
         assert reopened.get(f"/api/documents/{accepted.id}/original").status_code == 200
 
 
-def test_search_returns_hits(client: TestClient) -> None:
-    body = SearchResponse.model_validate(client.get("/api/search", params={"q": "eigen"}).json())
-    assert body.results
-    assert body.results[0].snippet
+def test_search_returns_ranked_hits_for_processed_pages(client: TestClient) -> None:
+    accepted = upload(client, "notes.pdf", make_pdf(["one", "two"]))
+    wait_for_processing(client)
+
+    body = SearchResponse.model_validate(
+        client.get("/api/search", params={"q": "second line", "limit": 1}).json()
+    )
+    assert len(body.results) == 1
+    hit = body.results[0]
+    assert hit.document_id == accepted.id
+    assert hit.document_name == "notes.pdf"
+    assert hit.page_number in (1, 2)
+    assert "second line" in hit.snippet
+    assert hit.thumbnail_url == f"/api/pages/{hit.page_id}/image"
+
+    everything = SearchResponse.model_validate(
+        client.get("/api/search", params={"q": "second line"}).json()
+    )
+    assert len(everything.results) == 2
+    nothing = SearchResponse.model_validate(
+        client.get("/api/search", params={"q": "zzzzzzzz"}).json()
+    )
+    assert nothing.results == []
 
 
 def test_search_requires_query(client: TestClient) -> None:

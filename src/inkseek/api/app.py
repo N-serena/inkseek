@@ -1,4 +1,4 @@
-"""FastAPI application. Document routes are real; search and page routes still
+"""FastAPI application. Document and search routes are real; page routes still
 return fixed examples until their steps land (docs/DESIGN.md section 11)."""
 
 from collections.abc import AsyncGenerator
@@ -16,12 +16,14 @@ from inkseek.api.models import (
     DocumentSummary,
     PageDetail,
     PageSummary,
+    SearchHit,
     SearchResponse,
     UploadAccepted,
 )
 from inkseek.config import Settings
 from inkseek.processing import Processor
 from inkseek.recognition import ClaudeEngine, Engine
+from inkseek.search import FtsSearcher
 from inkseek.store import DocumentRow, PageRow, Store
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}
@@ -33,6 +35,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     store = Store(settings.db_path)
     engine = engine or ClaudeEngine(settings.claude_model)
     processor = Processor(store, settings, engine)
+    searcher = FtsSearcher(store, engine.id, engine.version)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -54,6 +57,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.store = store
     app.state.engine = engine
     app.state.processor = processor
+    app.state.searcher = searcher
 
     def get_document_or_404(document_id: int) -> DocumentRow:
         document = store.get_document(document_id)
@@ -119,7 +123,24 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         q: Annotated[str, Query(min_length=1)],
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> SearchResponse:
-        return examples.SEARCH_RESPONSE
+        results: list[SearchHit] = []
+        for hit in searcher.search(q, limit):
+            page = store.get_page(hit.page_id)
+            document = store.get_document(page.document_id) if page else None
+            if page is None or document is None:
+                continue
+            results.append(
+                SearchHit(
+                    page_id=page.id,
+                    document_id=document.id,
+                    document_name=document.name,
+                    page_number=page.page_number,
+                    score=hit.score,
+                    snippet=hit.snippet,
+                    thumbnail_url=examples.page_image_url(page.id),
+                )
+            )
+        return SearchResponse(results=results)
 
     @app.get("/api/pages/{page_id}", response_model=PageDetail)
     async def get_page(page_id: int) -> PageDetail:

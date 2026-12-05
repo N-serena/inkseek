@@ -22,6 +22,19 @@ python -m venv .venv
 cd frontend && npm install
 ```
 
+## Run
+
+Two processes: the API on port 8000 and the Vite dev server on 5173, which
+proxies `/api` to the API.
+
+```
+.venv\Scripts\inkseek serve
+cd frontend && npm run dev
+```
+
+Open http://localhost:5173, upload PDF or image exports, watch the status column,
+and search once documents are ready.
+
 ## Recognition
 
 Pages are transcribed with the Claude API. Set `ANTHROPIC_API_KEY` before running the

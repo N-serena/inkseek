@@ -15,7 +15,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 4 | `render` and `processing` without recognition; page rows and PNGs; status | 3 | done |
 | 5 | Claude `Engine`, `cache`, transcripts filled, per-page failure recording | 4 | done |
 | 6 | FTS5 `Searcher` and `inkseek search` on the command line | 5 | done |
-| 7 | Search endpoint; upload and search screens with document status | 6 | todo |
+| 7 | Search endpoint; upload and search screens with document status | 6 | done |
 | 8 | Page endpoints and page viewer screen, original download in UI | 4 | todo |
 
 ## Improvements
