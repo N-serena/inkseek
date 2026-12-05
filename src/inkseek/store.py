@@ -64,6 +64,20 @@ create table if not exists spans (
 create virtual table if not exists transcripts_fts using fts5(
     text, content = 'transcripts', content_rowid = 'id', tokenize = 'trigram'
 );
+
+-- Keep the external-content index in step with transcripts (the FTS5 documented pattern).
+create trigger if not exists transcripts_ai after insert on transcripts begin
+    insert into transcripts_fts(rowid, text) values (new.id, new.text);
+end;
+create trigger if not exists transcripts_ad after delete on transcripts begin
+    insert into transcripts_fts(transcripts_fts, rowid, text)
+    values ('delete', old.id, old.text);
+end;
+create trigger if not exists transcripts_au after update on transcripts begin
+    insert into transcripts_fts(transcripts_fts, rowid, text)
+    values ('delete', old.id, old.text);
+    insert into transcripts_fts(rowid, text) values (new.id, new.text);
+end;
 """
 
 

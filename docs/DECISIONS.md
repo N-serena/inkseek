@@ -2,6 +2,29 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-05 — Triggers keep the FTS index in step; the searcher only reads
+
+`transcripts_fts` is an external-content FTS5 table, which must be told the
+old text when a row changes. Triggers on `transcripts` do that for every code
+path, so the `Searcher` protocol has no `index` method: it is `search` only,
+plus `rebuild` on the FTS implementation for data written before the triggers
+existed (`inkseek reindex`). A searcher that keeps its own index (semantic
+search, I7) adds its own hook when it arrives.
+
+## 2026-12-05 — Exact terms first, trigram-loosened words only when nothing matches
+
+A query is words and "quoted phrases", all required, matched as substrings
+(the trigram tokenizer gives that for free, so `eigen` finds `eigenvalues`).
+Only when that returns nothing is each word loosened to any of its trigrams,
+ranked by bm25, which is what makes a keyword with one or two wrong
+characters find its page. Phrases are never loosened. Running the fuzzy
+form always would bury exact hits under pages that share a common trigram.
+
+Search is restricted to the transcripts of the configured engine and version,
+the ones processing writes, so one page yields one hit. Snippets are built
+in Python from FTS5's `highlight` output because its own `snippet` counts
+trigrams as tokens and tops out at about sixty characters.
+
 ## 2026-12-04 — The Claude engine fits the page to 1568 px before sending it
 
 The API scales any image above 1568 px on its longer side down to that size

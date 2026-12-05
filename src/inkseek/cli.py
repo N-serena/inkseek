@@ -1,15 +1,21 @@
 """Command-line entry point."""
 
 import argparse
+import io
 import json
 import logging
 import os
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from inkseek import __version__
 from inkseek.config import DATA_DIR_ENV, Settings
+
+if TYPE_CHECKING:
+    from inkseek.search import FtsSearcher
+    from inkseek.store import Store
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,10 +43,32 @@ def build_parser() -> argparse.ArgumentParser:
     recognize.add_argument(
         "--model", help="model id (default: $INKSEEK_CLAUDE_MODEL or the built-in default)"
     )
+
+    search = commands.add_parser("search", help="search the transcripts in the data directory")
+    search.add_argument("query", help='words and "quoted phrases"; every term must match')
+    search.add_argument("--limit", type=int, default=20)
+    search.add_argument("--data-dir", type=Path)
+
+    reindex = commands.add_parser(
+        "reindex", help="rebuild the full-text index from the stored transcripts"
+    )
+    reindex.add_argument("--data-dir", type=Path)
     return parser
 
 
+def _configure_output() -> None:
+    """Transcripts hold any Unicode; a Windows pipe defaults to a code page that cannot."""
+    for stream in (sys.stdout, sys.stderr):
+        if not isinstance(stream, io.TextIOWrapper):
+            continue
+        if stream.isatty():
+            stream.reconfigure(errors="replace")
+        else:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_output()
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "serve":
@@ -68,7 +96,46 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "recognize":
         return recognize_page(args.file, args.page, args.model)
+    if args.command in ("search", "reindex"):
+        if args.data_dir is not None:
+            os.environ[DATA_DIR_ENV] = str(Path(args.data_dir).resolve())
+        if args.command == "search":
+            return search_transcripts(args.query, args.limit)
+        return reindex_transcripts()
     build_parser().print_help()
+    return 0
+
+
+def _searcher() -> "tuple[Store, FtsSearcher]":
+    from inkseek.recognition import ClaudeEngine
+    from inkseek.search import FtsSearcher
+    from inkseek.store import Store
+
+    settings = Settings.from_env()
+    store = Store(settings.db_path)
+    engine = ClaudeEngine(settings.claude_model)
+    return store, FtsSearcher(store, engine.id, engine.version)
+
+
+def search_transcripts(query: str, limit: int) -> int:
+    store, searcher = _searcher()
+    hits = searcher.search(query, limit)
+    for hit in hits:
+        page = store.get_page(hit.page_id)
+        document = store.get_document(page.document_id) if page else None
+        if page is None or document is None:
+            continue
+        snippet = " ".join(hit.snippet.split())
+        print(f"{hit.score:6.2f}  {document.name}  p.{page.page_number}  {snippet}")
+    if not hits:
+        print("no matches", file=sys.stderr)
+    return 0
+
+
+def reindex_transcripts() -> int:
+    _, searcher = _searcher()
+    searcher.rebuild()
+    print("index rebuilt", file=sys.stderr)
     return 0
 
 

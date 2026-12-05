@@ -267,7 +267,6 @@ class Hit:
     snippet: str
 
 class Searcher(Protocol):
-    def index(self, transcript_id: int, text: str) -> None: ...
     def search(self, query: str, limit: int) -> list[Hit]: ...
 ```
 

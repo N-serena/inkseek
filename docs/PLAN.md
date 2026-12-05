@@ -14,7 +14,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 3 | `store` and `documents`: schema, upload endpoint, original download | 2 | done |
 | 4 | `render` and `processing` without recognition; page rows and PNGs; status | 3 | done |
 | 5 | Claude `Engine`, `cache`, transcripts filled, per-page failure recording | 4 | done |
-| 6 | FTS5 `Searcher` and `inkseek search` on the command line | 5 | todo |
+| 6 | FTS5 `Searcher` and `inkseek search` on the command line | 5 | done |
 | 7 | Search endpoint; upload and search screens with document status | 6 | todo |
 | 8 | Page endpoints and page viewer screen, original download in UI | 4 | todo |
 
@@ -34,7 +34,7 @@ I8 model tier comparison, I9 diagrams and formulas. See `DESIGN.md` §4.3.
 - The Claude engine has not yet run against the real API: no key was available in
   the step 5 session. First real run: `inkseek recognize samples/<page>.pdf` with
   `ANTHROPIC_API_KEY` set; note the token counts it logs in `DESIGN.md` §9.
-- Step 6 must rebuild `transcripts_fts` from `transcripts` on startup (or on first
-  index call): step 5 writes transcripts without touching the FTS table.
-- Documents processed before step 5 are `ready` without transcripts. Re-upload or
-  delete the data directory; no migration is planned for development data.
+- Transcripts written before step 6 (before the FTS triggers existed) need one
+  `inkseek reindex`. Documents processed before step 5 are `ready` without
+  transcripts; re-upload them or delete the data directory. No migration is
+  planned for development data.

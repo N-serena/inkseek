@@ -36,6 +36,17 @@ inkseek recognize samples/page.pdf --page 1
 
 It prints the transcript and logs the token usage of the call.
 
+## Search from the command line
+
+```
+inkseek search "second law" --data-dir data
+inkseek search eigenvalue incline
+```
+
+Every word must match; quote a phrase to require its order. A misspelled word still
+finds its page when nothing matches exactly. `inkseek reindex` rebuilds the full-text
+index from the stored transcripts.
+
 ## Checks
 
 Python, from the repo root with the virtual environment active:
