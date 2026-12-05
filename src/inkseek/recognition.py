@@ -1,16 +1,50 @@
-"""Recognition with the Claude API: the page image goes in, a line-by-line transcript comes back."""
+"""Recognition: a page image in, a transcript out. See docs/DESIGN.md section 9.
+
+The `Engine` protocol is the seam; `ClaudeEngine` is the first implementation.
+"""
 
 import base64
 import io
 import logging
+from dataclasses import dataclass
+from typing import Protocol
 
 import anthropic
 from PIL import Image
 from pydantic import BaseModel
 
-from inkseek.engines import RecognitionError, Transcript
-
 log = logging.getLogger(__name__)
+
+
+class RecognitionError(Exception):
+    """The engine could not produce a transcript for this page."""
+
+
+@dataclass(frozen=True)
+class Span:
+    """A piece of text and its box as fractions of the page size, 0..1."""
+
+    text: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+@dataclass(frozen=True)
+class Transcript:
+    text: str  # whole page, one line per \n
+    engine: str
+    engine_version: str
+    spans: tuple[Span, ...] = ()
+
+
+class Engine(Protocol):
+    id: str  # short and path-safe, e.g. "claude"
+    version: str  # path-safe; changes whenever results would change (model, prompt)
+
+    def recognize(self, png: bytes) -> Transcript: ...
+
 
 DEFAULT_MODEL = "claude-opus-5-5"
 PROMPT_VERSION = "1"  # bump when the prompt, effort or output shape changes

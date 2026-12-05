@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from inkseek.cache import Cache
-from inkseek.engines import Span, Transcript
+from inkseek.recognition import Span, Transcript
 from tests.conftest import FakeEngine
 
 HASH = "ab" * 32

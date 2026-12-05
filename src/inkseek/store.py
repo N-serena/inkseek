@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from inkseek.engines import Span
+from inkseek.recognition import Span
 
 DocumentStatus = Literal["queued", "processing", "ready", "failed"]
 PageStatus = Literal["pending", "ready", "failed"]

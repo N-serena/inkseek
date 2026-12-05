@@ -5,7 +5,7 @@ Search across handwritten notes exported as PDF or images.
 ## Layout
 
 ```
-src/inkseek/   Python package: store, processing, engines, search, API
+src/inkseek/   Python package: store, processing, recognition, search, API
 tests/         Python tests
 frontend/      Vite + React + TypeScript web UI
 samples/       exported pages for manual testing (ignored by git)

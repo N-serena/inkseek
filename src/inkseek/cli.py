@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
 def recognize_page(file: Path, page_number: int, model: str | None) -> int:
     """Render one page and run it through the engine, bypassing store and cache."""
     from inkseek import documents, render
-    from inkseek.engines.claude import ClaudeEngine
+    from inkseek.recognition import ClaudeEngine
 
     settings = Settings.from_env()
     media_type = documents.sniff_media_type(file.read_bytes())

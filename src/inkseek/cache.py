@@ -10,7 +10,7 @@ import re
 from dataclasses import asdict
 from pathlib import Path
 
-from inkseek.engines import Engine, Span, Transcript
+from inkseek.recognition import Engine, Span, Transcript
 
 log = logging.getLogger(__name__)
 

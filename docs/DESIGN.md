@@ -122,7 +122,7 @@ Modules, each with its own tests
 | `store` | SQLite schema, queries, transactions | nothing |
 | `documents` | Accept an upload, write the original once, create the document record | store |
 | `render` | PDF or image to PNG pages, content hash | nothing |
-| `engines` | `Engine` implementations; the Claude engine first | nothing |
+| `recognition` | `Engine` protocol and its implementations; the Claude engine first | nothing |
 | `cache` | Recognition results on disk keyed by content hash and engine | nothing |
 | `processing` | Runs render, cache, engine and store for one document; records status and per-page failures | all of the above |
 | `search` | `Searcher` implementations; FTS5 first | store |

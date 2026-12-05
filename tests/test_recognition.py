@@ -9,8 +9,7 @@ import anthropic
 import pytest
 from PIL import Image
 
-from inkseek.engines import RecognitionError
-from inkseek.engines.claude import MAX_EDGE, ClaudeEngine, PageTranscript, fit
+from inkseek.recognition import MAX_EDGE, ClaudeEngine, PageTranscript, RecognitionError, fit
 from tests.conftest import make_png
 
 

@@ -1,5 +1,5 @@
 from inkseek.config import Settings
-from inkseek.engines import Span
+from inkseek.recognition import Span
 from inkseek.store import Store
 
 

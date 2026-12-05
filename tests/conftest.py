@@ -11,7 +11,7 @@ from PIL import Image
 
 from inkseek.api.app import create_app
 from inkseek.config import Settings
-from inkseek.engines import RecognitionError, Transcript
+from inkseek.recognition import RecognitionError, Transcript
 from inkseek.store import Store
 
 

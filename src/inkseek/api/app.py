@@ -20,9 +20,8 @@ from inkseek.api.models import (
     UploadAccepted,
 )
 from inkseek.config import Settings
-from inkseek.engines import Engine
-from inkseek.engines.claude import ClaudeEngine
 from inkseek.processing import Processor
+from inkseek.recognition import ClaudeEngine, Engine
 from inkseek.store import DocumentRow, PageRow, Store
 
 NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"description": "Not found"}}

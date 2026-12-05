@@ -15,7 +15,7 @@ from pathlib import Path
 from inkseek import documents, render
 from inkseek.cache import Cache
 from inkseek.config import Settings
-from inkseek.engines import Engine
+from inkseek.recognition import Engine
 from inkseek.store import DocumentRow, PageRow, Store
 
 log = logging.getLogger(__name__)
