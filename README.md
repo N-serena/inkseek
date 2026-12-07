@@ -61,6 +61,17 @@ Every word must match; quote a phrase to require its order. A misspelled word st
 finds its page when nothing matches exactly. `inkseek reindex` rebuilds the full-text
 index from the stored transcripts.
 
+## Evaluation
+
+```
+inkseek eval
+inkseek eval --engine claude --engine claude:claude-sonnet-5-5
+```
+
+Scores each engine against pages in `eval/` whose transcripts were typed by hand,
+and prints character and word error rates per page and overall. See
+`eval/README.md` for the layout.
+
 ## Checks
 
 Python, from the repo root with the virtual environment active:

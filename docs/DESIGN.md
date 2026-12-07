@@ -329,6 +329,8 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
   rank at which the expected page appears.
 - Every engine change or prompt change is run against the set before it is
   adopted.
+- The set lives in `eval/` (contents ignored by git), one `.txt` per page beside
+  the exported file; `inkseek eval` prints a table per engine and a summary.
 
 ## 13. Risks and open questions
 

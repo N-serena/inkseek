@@ -126,6 +126,14 @@ class ClaudeEngine:
         return Transcript(text=text, engine=self.id, engine_version=self.version)
 
 
+def engine_from_spec(spec: str, default_model: str = DEFAULT_MODEL) -> Engine:
+    """Build an engine from `claude` or `claude:<model>`."""
+    name, _, option = spec.partition(":")
+    if name == ClaudeEngine.id:
+        return ClaudeEngine(option or default_model)
+    raise ValueError(f"unknown engine {name!r}; known engines: claude")
+
+
 def fit(png: bytes, max_edge: int) -> bytes:
     """Scale the image down so its longer side is at most max_edge pixels."""
     with Image.open(io.BytesIO(png)) as image:

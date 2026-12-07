@@ -2,6 +2,25 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-06 — Evaluation compares normalized text and shares the app's cache
+
+An evaluation set is a folder of exported pages, each beside a `.txt` typed by
+hand (`week-5.p2.txt` for page 2 of `week-5.pdf`). Pairing by file name needs no
+manifest to keep in step. The folder is ignored by git like `samples/`, since the
+pages are personal notes.
+
+Both texts are case folded, whitespace collapsed, and bracketed parts dropped
+before comparing. Search ignores case and line breaks, so errors there do not
+matter, and bracketed descriptions of diagrams have no right wording to compare
+against. Totals add edits and lengths over all pages, so a long page weighs
+more than a short one, which matches how much text each page puts in the index.
+
+`inkseek eval` renders at the app's resolution and reads and fills the app's
+recognition cache. It therefore scores exactly the images the app sends, a page
+the app already processed costs nothing, and rerunning an engine is free. An
+engine is named as `claude` or `claude:<model>`, repeatable, so comparing models
+(I8) needs no code.
+
 ## 2026-12-05 — The page viewer is a hash route; page detail carries status and error
 
 The frontend picks its screen from the URL hash: `#/pages/{id}` shows a page,

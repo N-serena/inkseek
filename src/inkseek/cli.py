@@ -53,6 +53,27 @@ def build_parser() -> argparse.ArgumentParser:
         "reindex", help="rebuild the full-text index from the stored transcripts"
     )
     reindex.add_argument("--data-dir", type=Path)
+
+    evaluate = commands.add_parser(
+        "eval", help="score engines against hand-typed transcripts (CER and WER)"
+    )
+    evaluate.add_argument(
+        "set_dir",
+        type=Path,
+        nargs="?",
+        default=Path("eval"),
+        help="directory of pages and their .txt transcripts (default: ./eval)",
+    )
+    evaluate.add_argument(
+        "--engine",
+        action="append",
+        dest="engines",
+        metavar="SPEC",
+        help="claude or claude:<model>; repeat to compare (default: the configured model)",
+    )
+    evaluate.add_argument(
+        "--data-dir", type=Path, help="whose recognition cache to read and fill (default: ./data)"
+    )
     return parser
 
 
@@ -96,11 +117,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "recognize":
         return recognize_page(args.file, args.page, args.model)
-    if args.command in ("search", "reindex"):
+    if args.command in ("search", "reindex", "eval"):
         if args.data_dir is not None:
             os.environ[DATA_DIR_ENV] = str(Path(args.data_dir).resolve())
         if args.command == "search":
             return search_transcripts(args.query, args.limit)
+        if args.command == "eval":
+            return evaluate_engines(args.set_dir, args.engines)
         return reindex_transcripts()
     build_parser().print_help()
     return 0
@@ -137,6 +160,38 @@ def reindex_transcripts() -> int:
     searcher.rebuild()
     print("index rebuilt", file=sys.stderr)
     return 0
+
+
+def evaluate_engines(set_dir: Path, specs: list[str] | None) -> int:
+    """Print a table per engine and a summary. Exit 1 if any page failed, 2 on bad input."""
+    from inkseek import evaluate, recognition
+    from inkseek.cache import Cache
+
+    settings = Settings.from_env()
+    try:
+        samples = evaluate.load_set(set_dir)
+        engines = [
+            recognition.engine_from_spec(spec, settings.claude_model)
+            for spec in specs or ["claude"]
+        ]
+    except ValueError as exc:
+        print(f"inkseek eval: {exc}", file=sys.stderr)
+        return 2
+    if not samples:
+        print(f"inkseek eval: no transcripts (*.txt) in {set_dir}", file=sys.stderr)
+        return 2
+    pages = evaluate.render_samples(samples, settings.render_dpi)
+    cache = Cache(settings.cache_dir)
+    reports = [
+        (f"{engine.id}/{engine.version}", evaluate.evaluate(engine, pages, cache))
+        for engine in engines
+    ]
+    for label, results in reports:
+        print(evaluate.format_pages(label, results))
+        print()
+    print(evaluate.format_summary(reports))
+    failed = any(result.score is None for _, results in reports for result in results)
+    return 1 if failed else 0
 
 
 def recognize_page(file: Path, page_number: int, model: str | None) -> int:
