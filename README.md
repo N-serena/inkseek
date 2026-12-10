@@ -39,8 +39,9 @@ command. Windows Smart App Control can block the launcher after pip rewrites it;
 Open http://localhost:5173, upload PDF or image exports, watch the status column,
 and search once documents are ready. A result opens the page viewer: the page image,
 its transcript, links to the neighbouring pages and a download of the original file.
-The delete button in the document list removes a document, its pages and its
-transcripts from inkseek. Recognition results stay in the cache, so uploading the
+A document's name opens the document view: every page as a thumbnail, each opening
+the page viewer. The delete button, in the document list or the document view,
+removes a document, its pages and its transcripts from inkseek. Recognition results stay in the cache, so uploading the
 same file again is free.
 
 ## Recognition

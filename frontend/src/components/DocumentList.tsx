@@ -1,5 +1,6 @@
 import type { DocumentSummary } from '../api'
 import { originalUrl } from '../api/client'
+import { documentHref } from '../route'
 
 type Props = {
   documents: DocumentSummary[]
@@ -31,7 +32,9 @@ export default function DocumentList({ documents, onDelete }: Props) {
       <tbody>
         {documents.map((document) => (
           <tr key={document.id}>
-            <td>{document.name}</td>
+            <td>
+              <a href={documentHref(document.id)}>{document.name}</a>
+            </td>
             <td>
               <span className={`status status-${document.status}`}>{document.status}</span>
             </td>

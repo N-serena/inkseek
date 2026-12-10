@@ -2,6 +2,20 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — The document view is a third hash route and needs no new API
+
+`#/documents/{id}` shows a document's pages as a grid of thumbnails, each a
+link to the page viewer, with the download link and the delete button. It
+reads `GET /api/documents/{id}`, which already listed the pages, so the API
+contract is unchanged. The document name in the list links to it, and the page
+viewer links back with "All pages". Deleting from the view returns to the list.
+
+While the document is queued or processing the view polls every two seconds,
+the same interval as the list, through a shared `usePolling` hook, so pages
+appear as they are rendered. Thumbnails are the full page renders, loaded
+lazily, as `thumbnail_url` already pointed there; a thumbnail endpoint waits
+until a long document feels slow.
+
 ## 2026-12-10 — Deleting a document removes its copy from inkseek and keeps the recognition cache
 
 `DELETE /api/documents/{id}` removes the document's rows (pages, transcripts,

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import type { DocumentDetail, PageDetail } from '../api'
 import { ApiError, getDocument, getPage, originalUrl } from '../api/client'
-import { pageHref } from '../route'
+import { documentHref, pageHref } from '../route'
 
 type Props = {
   pageId: number
@@ -58,6 +58,7 @@ export default function PageView({ pageId }: Props) {
     <section className="page-view">
       <nav className="page-nav">
         <a href="#/">Back to search</a>
+        <a href={documentHref(document.id)}>All pages</a>
         <a href={originalUrl(document.id)} download={document.name}>
           Download original
         </a>

@@ -148,6 +148,7 @@ test('the page route shows the image, transcript, neighbours and the original do
   )
   expect(screen.getByRole('link', { name: 'previous' }).getAttribute('href')).toBe('#/pages/6')
   expect(screen.queryByRole('link', { name: 'next' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'All pages' }).getAttribute('href')).toBe('#/documents/1')
   expect(screen.getByRole('link', { name: 'Download original' }).getAttribute('href')).toBe(
     '/api/documents/1/original',
   )
@@ -175,6 +176,7 @@ function stubDocumentsWithDelete(deleteStatus: number, deleteBody: unknown = nul
       )
     }
     if (url === '/api/documents') return Promise.resolve(jsonResponse(listed))
+    if (url === '/api/documents/1') return Promise.resolve(jsonResponse(detail))
     throw new Error(`unexpected request ${url}`)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -228,4 +230,66 @@ test('delete is disabled while a document is processing', async () => {
 
   const button = await screen.findByRole('button', { name: 'Delete algebra.pdf' })
   expect((button as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a document name opens the document view with every page', async () => {
+  const withFailure: DocumentDetail = {
+    ...detail,
+    pages: [detail.pages[0], { ...detail.pages[1], status: 'failed' }],
+  }
+  stubApi({ '/api/documents': () => ready, '/api/documents/1': () => withFailure })
+
+  render(<App />)
+  const name = await screen.findByRole('link', { name: 'algebra.pdf' })
+  expect(name.getAttribute('href')).toBe('#/documents/1')
+  await act(async () => {
+    window.location.hash = '#/documents/1'
+  })
+
+  expect(await screen.findByRole('heading', { name: 'algebra.pdf' })).toBeTruthy()
+  expect(screen.getByText('2 pages')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Page 1' }).getAttribute('href')).toBe('#/pages/6')
+  expect(
+    screen.getByRole('link', { name: 'Page 2, recognition failed' }).getAttribute('href'),
+  ).toBe('#/pages/7')
+  expect(screen.getByRole('link', { name: 'Download original' }).getAttribute('href')).toBe(
+    '/api/documents/1/original',
+  )
+  expect(screen.queryByRole('search')).toBeNull()
+})
+
+test('deleting from the document view returns to the list', async () => {
+  stubDocumentsWithDelete(204)
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+  render(<App />)
+  await act(async () => {
+    window.location.hash = '#/documents/1'
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete algebra.pdf' }))
+
+  expect(await screen.findByText('No documents yet.')).toBeTruthy()
+  expect(window.location.hash).toBe('#/')
+})
+
+test('the document view polls while the document is processing', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  let current: DocumentDetail = { ...detail, status: 'processing', page_count: null, pages: [] }
+  stubApi({ '/api/documents': () => ready, '/api/documents/1': () => current })
+
+  render(<App />)
+  await act(async () => {
+    window.location.hash = '#/documents/1'
+  })
+  expect(await screen.findByText('Pages appear here as they are rendered.')).toBeTruthy()
+  expect(
+    (screen.getByRole('button', { name: 'Delete algebra.pdf' }) as HTMLButtonElement).disabled,
+  ).toBe(true)
+
+  current = detail
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+  })
+
+  expect(await screen.findByRole('link', { name: 'Page 2' })).toBeTruthy()
 })

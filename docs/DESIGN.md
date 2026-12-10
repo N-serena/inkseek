@@ -127,7 +127,7 @@ Modules, each with its own tests
 | `processing` | Runs render, cache, engine and store for one document; records status and per-page failures | all of the above |
 | `search` | `Searcher` implementations; FTS5 first | store |
 | `api` | HTTP routes; translates between JSON and the modules | documents, processing, search, store |
-| `frontend/` | Upload, search, page viewer screens | api, via generated types |
+| `frontend/` | Upload, search, document view and page viewer screens | api, via generated types |
 
 The API is the contract between the Python side and the TypeScript side. It
 is written down and agreed before either side is implemented (§8).

@@ -296,3 +296,64 @@ a {
   background: var(--panel);
   border-radius: 6px;
 }
+
+.document-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  margin-bottom: 16px;
+}
+
+.document-head h2 {
+  margin: 0;
+}
+
+.document-count {
+  color: var(--text-muted);
+}
+
+.document-head .delete {
+  margin-left: auto;
+}
+
+.status-pending {
+  color: var(--warn);
+}
+
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.page-tile {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.page-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.414; /* A4 */
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+.page-tile:hover img {
+  border-color: var(--accent);
+}
+
+.page-tile-label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 6px;
+  color: var(--text-muted);
+}
