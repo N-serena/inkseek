@@ -2,6 +2,23 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — Qwen3.5 9B replaces Qwen3-VL 8B; the chat engine retries and names the upstream error
+
+The first real run of `qwen/qwen3-vl-8b-instruct` failed with 429 on every
+request. Its only OpenRouter provider, Parasail, was rate-limited for all
+callers (`limit_source: upstream_provider_shared_pool`), with or without the
+privacy settings. `qwen/qwen3.5-9b` is the same size class, so a local copy
+later fits the same 15 GB, takes images, costs less, and has ten providers;
+with `zdr` and `data_collection: deny` it was routed to PrimeIntellect and read
+a synthetic image correctly in under a second. It becomes the step 10
+candidate. The Qwen3-VL model stays usable by its spec.
+
+`ChatEngine` now retries 408, 429 and 5xx answers after 2, 8 and 30 seconds,
+as the Anthropic SDK does for Claude, so a brief rate limit does not fail a
+page in a twenty-page run. Other errors fail at once. An error message now
+carries the provider's own reason from `error.metadata.raw`: OpenRouter's
+`message` is a generic "Provider returned error".
+
 ## 2026-12-10 — The second engine is an open model through OpenRouter, in the chat completions format
 
 Step 10 compares Claude with Qwen3-VL 8B (`qwen/qwen3-vl-8b-instruct`), reached

@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -141,6 +142,8 @@ CHAT_FORMAT = (
 )
 CHAT_SYSTEM = f"{SYSTEM}\n\n{CHAT_FORMAT}"
 CHAT_TIMEOUT_S = 300  # a local model on a CPU can take minutes per page
+RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+RETRY_DELAYS_S = (2.0, 8.0, 30.0)  # waits before the second, third and fourth attempt
 _PATH_UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -178,8 +181,23 @@ def post_json(url: str, headers: Mapping[str, str], body: bytes) -> tuple[int, b
         raise RecognitionError(f"could not reach {url}: {exc}") from exc
 
 
+class _ChatErrorMetadata(BaseModel):
+    raw: object = None  # the upstream provider's own error, text or JSON
+    provider_name: str | None = None
+
+
 class _ChatError(BaseModel):
     message: str = ""
+    metadata: _ChatErrorMetadata | None = None
+
+    def describe(self) -> str:
+        """The upstream reason when there is one; OpenRouter's own message is generic."""
+        meta = self.metadata
+        if meta is None or meta.raw is None:
+            return self.message or "no message"
+        raw = meta.raw if isinstance(meta.raw, str) else json.dumps(meta.raw)
+        source = f"{meta.provider_name}: " if meta.provider_name else ""
+        return f"{source}{raw}"
 
 
 class _ChatMessage(BaseModel):
@@ -205,12 +223,19 @@ class _ChatReply(BaseModel):
 
 
 class ChatEngine:
-    def __init__(self, provider: ChatProvider, model: str, post: Post = post_json) -> None:
+    def __init__(
+        self,
+        provider: ChatProvider,
+        model: str,
+        post: Post = post_json,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.provider = provider
         self.model = model
         self.id = provider.name
         self.version = f"{_PATH_UNSAFE.sub('_', model)}-p{CHAT_PROMPT_VERSION}"
         self._post = post
+        self._sleep = sleep
 
     def recognize(self, png: bytes) -> Transcript:
         name = self.provider.name
@@ -237,20 +262,7 @@ class ChatEngine:
             ],
             **self.provider.extra,
         }
-        status, raw = self._post(
-            f"{self.provider.base_url}/chat/completions",
-            {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json.dumps(body).encode("utf-8"),
-        )
-        try:
-            reply = _ChatReply.model_validate_json(raw)
-        except ValidationError:
-            raise RecognitionError(f"{name} returned {status}: {_snippet(raw)}") from None
-        if status != 200 or reply.error is not None:
-            message = reply.error.message if reply.error is not None else _snippet(raw)
-            if status == 404 and self.provider.extra:
-                message += " (unknown model, or no provider meets the privacy settings)"
-            raise RecognitionError(f"{name} returned {status}: {message}")
+        reply = self._complete(key, body)
         if not reply.choices:
             raise RecognitionError(f"{name} returned no choices")
         choice = reply.choices[0]
@@ -265,7 +277,7 @@ class ChatEngine:
             choice.finish_reason,
         )
         if choice.error is not None:
-            raise RecognitionError(f"{name}: {choice.error.message}")
+            raise RecognitionError(f"{name}: {choice.error.describe()}")
         if choice.finish_reason == "length":
             raise RecognitionError(f"transcript cut off at {MAX_OUTPUT_TOKENS} output tokens")
         if choice.finish_reason == "content_filter":
@@ -274,6 +286,36 @@ class ChatEngine:
         return Transcript(
             text="\n".join(lines).strip("\n"), engine=self.id, engine_version=self.version
         )
+
+    def _complete(self, key: str, body: Mapping[str, object]) -> _ChatReply:
+        """Send the request, retrying rate limits and server errors after short waits."""
+        url = f"{self.provider.base_url}/chat/completions"
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        payload = json.dumps(body).encode("utf-8")
+        attempt = 0
+        while True:
+            status, raw = self._post(url, headers, payload)
+            if status not in RETRY_STATUSES or attempt == len(RETRY_DELAYS_S):
+                return self._parse(status, raw)
+            delay = RETRY_DELAYS_S[attempt]
+            attempt += 1
+            log.warning(
+                "%s returned %s (%s); retrying in %.0f s", self.id, status, _snippet(raw), delay
+            )
+            self._sleep(delay)
+
+    def _parse(self, status: int, raw: bytes) -> _ChatReply:
+        name = self.provider.name
+        try:
+            reply = _ChatReply.model_validate_json(raw)
+        except ValidationError:
+            raise RecognitionError(f"{name} returned {status}: {_snippet(raw)}") from None
+        if status != 200 or reply.error is not None:
+            message = reply.error.describe() if reply.error is not None else _snippet(raw)
+            if status == 404 and self.provider.extra:
+                message += " (unknown model, or no provider meets the privacy settings)"
+            raise RecognitionError(f"{name} returned {status}: {message}")
+        return reply
 
 
 def _strip_fences(text: str) -> list[str]:

@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import threading
 from collections.abc import Iterator, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,7 @@ from inkseek.cache import Cache
 from inkseek.recognition import (
     CHAT_SYSTEM,
     OPENROUTER,
+    RETRY_DELAYS_S,
     ChatEngine,
     RecognitionError,
     engine_from_spec,
@@ -40,11 +42,10 @@ def chat_reply(content: str | None, finish_reason: str = "stop") -> bytes:
 
 
 class StubPost:
-    """Records the request and answers with a fixed status and body."""
+    """Records the request and gives the queued answers in turn, repeating the last."""
 
-    def __init__(self, status: int, raw: bytes) -> None:
-        self.status = status
-        self.raw = raw
+    def __init__(self, *answers: tuple[int, bytes]) -> None:
+        self.answers = list(answers)
         self.calls = 0
         self.url = ""
         self.headers: dict[str, str] = {}
@@ -55,7 +56,7 @@ class StubPost:
         self.url = url
         self.headers = dict(headers)
         self.body = json.loads(body)
-        return self.status, self.raw
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
 
 @pytest.fixture(autouse=True)
@@ -63,13 +64,30 @@ def api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(OPENROUTER.key_env, "test-key")
 
 
-def engine_answering(status: int, raw: bytes) -> tuple[ChatEngine, StubPost]:
-    post = StubPost(status, raw)
-    return ChatEngine(OPENROUTER, MODEL, post=post), post
+def engine_answering(*answers: tuple[int, bytes]) -> tuple[ChatEngine, StubPost, list[float]]:
+    post = StubPost(*answers)
+    waits: list[float] = []
+    return ChatEngine(OPENROUTER, MODEL, post=post, sleep=waits.append), post, waits
+
+
+RATE_LIMITED = json.dumps(
+    {
+        "error": {
+            "message": "Provider returned error",
+            "code": 429,
+            "metadata": {
+                "raw": "qwen/qwen3-vl-8b-instruct is temporarily rate-limited upstream.",
+                "provider_name": "Parasail",
+            },
+        }
+    }
+).encode()
 
 
 def test_recognize_sends_the_page_with_the_privacy_settings() -> None:
-    engine, post = engine_answering(200, chat_reply("```\n  F = m a \n\n[diagram: forces]\n```"))
+    engine, post, _ = engine_answering(
+        (200, chat_reply("```\n  F = m a \n\n[diagram: forces]\n```"))
+    )
 
     transcript = engine.recognize(make_png())
 
@@ -92,12 +110,12 @@ def test_recognize_sends_the_page_with_the_privacy_settings() -> None:
 
 
 def test_a_blank_page_is_an_empty_transcript() -> None:
-    engine, _ = engine_answering(200, chat_reply(None))
+    engine, _, _ = engine_answering((200, chat_reply(None)))
     assert engine.recognize(make_png()).text == ""
 
 
 def test_version_is_a_usable_cache_path(tmp_path: Path) -> None:
-    engine, _ = engine_answering(200, chat_reply("alpha"))
+    engine, _, _ = engine_answering((200, chat_reply("alpha")))
     cache = Cache(tmp_path)
 
     cache.put(engine, "abc", engine.recognize(make_png()))
@@ -108,7 +126,7 @@ def test_version_is_a_usable_cache_path(tmp_path: Path) -> None:
 
 def test_missing_key_fails_before_any_request(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(OPENROUTER.key_env)
-    engine, post = engine_answering(200, chat_reply("alpha"))
+    engine, post, _ = engine_answering((200, chat_reply("alpha")))
 
     with pytest.raises(RecognitionError, match="OPENROUTER_API_KEY is not set"):
         engine.recognize(make_png())
@@ -122,15 +140,52 @@ def test_missing_key_fails_before_any_request(monkeypatch: pytest.MonkeyPatch) -
         (401, b'{"error": {"code": 401, "message": "User not found."}}', "401: User not found"),
         (502, b"<html>Bad gateway</html>", "502: <html>Bad gateway"),
         (200, b'{"choices": [{"error": {"message": "provider crashed"}}]}', "provider crashed"),
+        (
+            400,
+            b'{"error": {"message": "Bad request", "metadata": {"raw": {"detail": "bad image"}}}}',
+            '400: {"detail": "bad image"}',
+        ),
         (200, b'{"choices": []}', "no choices"),
         (200, chat_reply("x" * 10, finish_reason="length"), "cut off"),
         (200, chat_reply(None, finish_reason="content_filter"), "declined"),
     ],
 )
 def test_failures_are_recognition_errors(status: int, raw: bytes, message: str) -> None:
-    engine, _ = engine_answering(status, raw)
-    with pytest.raises(RecognitionError, match=message):
+    engine, _, _ = engine_answering((status, raw))
+    with pytest.raises(RecognitionError, match=re.escape(message)):
         engine.recognize(make_png())
+
+
+def test_rate_limits_and_server_errors_are_retried_after_waits() -> None:
+    engine, post, waits = engine_answering(
+        (429, RATE_LIMITED), (503, b"unavailable"), (200, chat_reply("alpha"))
+    )
+
+    assert engine.recognize(make_png()).text == "alpha"
+    assert post.calls == 3
+    assert waits == list(RETRY_DELAYS_S[:2])
+
+
+def test_a_lasting_rate_limit_fails_with_the_upstream_reason() -> None:
+    engine, post, waits = engine_answering((429, RATE_LIMITED))
+
+    with pytest.raises(RecognitionError) as exc:
+        engine.recognize(make_png())
+
+    assert str(exc.value) == (
+        "openrouter returned 429: Parasail: "
+        "qwen/qwen3-vl-8b-instruct is temporarily rate-limited upstream."
+    )
+    assert post.calls == len(RETRY_DELAYS_S) + 1
+    assert waits == list(RETRY_DELAYS_S)
+
+
+def test_client_errors_are_not_retried() -> None:
+    engine, post, waits = engine_answering((401, b'{"error": {"message": "User not found."}}'))
+
+    with pytest.raises(RecognitionError):
+        engine.recognize(make_png())
+    assert (post.calls, waits) == (1, [])
 
 
 def test_engine_from_spec_builds_chat_engines() -> None:

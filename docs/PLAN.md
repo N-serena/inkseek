@@ -31,14 +31,12 @@ I8 model tier comparison, I9 diagrams and formulas. See `DESIGN.md` §4.3.
 
 ## Open questions
 
-- Step 10: `ChatEngine` and the `openrouter` provider are done and tested against
-  stubs and a local HTTP server, but have not yet called OpenRouter. Needs
-  `OPENROUTER_API_KEY` in `.env` and the step 9 set, then
-  `inkseek eval --engine claude --engine openrouter:qwen/qwen3-vl-8b-instruct`.
-  The request requires zero data retention (`provider.zdr`); if no provider of the
-  model qualifies, OpenRouter answers 404 and every page fails with a message saying
-  so. Then decide between dropping `zdr` (keeping `data_collection: deny`) and
-  another model. Step 10 is done when both rows are recorded in `DECISIONS.md`.
+- Step 10: `ChatEngine` works against OpenRouter with the privacy settings on
+  (checked 2026-12-10 on a synthetic image). The candidate is
+  `openrouter:qwen/qwen3.5-9b`; `qwen3-vl-8b-instruct` has one provider, which was
+  rate-limited upstream. Needs the step 9 set, then
+  `inkseek eval --engine claude --engine openrouter:qwen/qwen3.5-9b`.
+  Step 10 is done when both rows are recorded in `DECISIONS.md`.
 - Step 9: `inkseek eval` is done; the evaluation set is not. It needs about twenty
   pages of real notes in `eval/`, each with a transcript typed by hand (layout in
   `eval/README.md`), and one run with `ANTHROPIC_API_KEY` set (in `.env`). Step 9 is done once

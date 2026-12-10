@@ -78,7 +78,7 @@ index from the stored transcripts.
 ```
 inkseek eval
 inkseek eval --engine claude --engine claude:claude-sonnet-5-5
-inkseek eval --engine claude --engine openrouter:qwen/qwen3-vl-8b-instruct
+inkseek eval --engine claude --engine openrouter:qwen/qwen3.5-9b
 ```
 
 Scores each engine against pages in `eval/` whose transcripts were typed by hand,
