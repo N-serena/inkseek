@@ -10,6 +10,7 @@ dependencies = [
     "pymupdf",
     "pillow",
     "anthropic",
+    "python-dotenv",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,7 @@ dev = [
 ]
 
 [project.scripts]
-inkseek = "inkseek.cli:main"
+inkseek = "inkseek.cli:run"
 
 [build-system]
 requires = ["setuptools>=68"]

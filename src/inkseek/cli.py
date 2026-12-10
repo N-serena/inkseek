@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dotenv import load_dotenv
+
 from inkseek import __version__
 from inkseek.config import DATA_DIR_ENV, Settings
 
@@ -86,6 +88,16 @@ def _configure_output() -> None:
             stream.reconfigure(errors="replace")
         else:
             stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def run() -> int:
+    """Console entry point: reads `.env` in the working directory, then runs the command.
+
+    Variables already set in the environment keep their values. Tests call `main` and
+    never see a developer's `.env`.
+    """
+    load_dotenv(Path(".env"))
+    return main()
 
 
 def main(argv: list[str] | None = None) -> int:

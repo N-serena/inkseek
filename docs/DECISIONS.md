@@ -2,6 +2,22 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — Settings and the API key can come from a `.env` file
+
+`inkseek` loads `.env` from the working directory when it starts, with
+python-dotenv (already installed through `uvicorn[standard]`). Variables set in
+the terminal win, so one run can still override a value. The key then lives in
+one ignored file scoped to this project; `setx` was rejected because it hands the
+key to every program run as the user. `.env.example` lists the variables.
+
+Only the console entry point (`cli.run`) reads the file. Tests call `cli.main`
+and the API's `create_app`, so a developer's `.env` never points them at real
+data or a real key.
+
+`python -m inkseek` runs the same entry point, and the README and launch
+configuration use it. Smart App Control on this machine blocks the pip-generated
+`inkseek.exe` launcher once pip rewrites it, while the signed `python.exe` runs.
+
 ## 2026-12-06 â€” Evaluation compares normalized text and shares the app's cache
 
 An evaluation set is a folder of exported pages, each beside a `.txt` typed by

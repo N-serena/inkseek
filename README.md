@@ -18,7 +18,7 @@ Python 3.13 and Node 24.
 
 ```
 python -m venv .venv
-.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python -m pip install -e ".[dev]"
 cd frontend && npm install
 ```
 
@@ -28,9 +28,13 @@ Two processes: the API on port 8000 and the Vite dev server on 5173, which
 proxies `/api` to the API.
 
 ```
-.venv\Scripts\inkseek serve
+.venv\Scripts\python -m inkseek serve
 cd frontend && npm run dev
 ```
+
+`python -m inkseek` and the `inkseek` launcher in `.venv\Scripts` run the same
+command. Windows Smart App Control can block the launcher after pip rewrites it;
+`python -m` runs through the signed interpreter.
 
 Open http://localhost:5173, upload PDF or image exports, watch the status column,
 and search once documents are ready. A result opens the page viewer: the page image,
@@ -38,9 +42,12 @@ its transcript, links to the neighbouring pages and a download of the original f
 
 ## Recognition
 
-Pages are transcribed with the Claude API. Set `ANTHROPIC_API_KEY` before running the
-server; without it every page fails with the SDK's credentials error and the document
-is marked failed. `INKSEEK_CLAUDE_MODEL` overrides the model (default `claude-opus-5-5`).
+Pages are transcribed with the Claude API, which needs `ANTHROPIC_API_KEY`. Copy
+`.env.example` to `.env` in the repo root and fill in the key; `inkseek` reads `.env`
+from the directory it is started in, and a variable already set in the terminal keeps
+its value. Without a key every page fails with the SDK's credentials error and the
+document is marked failed. `INKSEEK_CLAUDE_MODEL` overrides the model (default
+`claude-opus-5-5`).
 
 To try the engine on one page without the server, store or cache:
 
