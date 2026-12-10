@@ -2,6 +2,31 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — The second engine is an open model through OpenRouter, in the chat completions format
+
+Step 10 compares Claude with Qwen3-VL 8B (`qwen/qwen3-vl-8b-instruct`), reached
+through OpenRouter for now. Installing a local model was set aside: the machine
+has a Radeon 780M and 15 GB of RAM, so a local model runs on the CPU at minutes
+per page, and Smart App Control has blocked pip-installed native binaries
+before. OpenRouter lists the model at $0.25 / $0.75 per million tokens, around
+0.1 cent a page against 1.4 for Claude. A local copy would save little more than
+that; its reason is privacy and offline use, which stays the goal of I2.
+
+`ChatEngine` speaks the OpenAI chat completions format with the standard
+library's `urllib`, so it adds no dependency. A `ChatProvider` holds the base
+URL, the key variable and fields added to every request. Ollama serves the same
+format, so the offline engine is one more provider entry. Hugging Face's
+inference router was rejected for this model: its page says the model is served
+through OpenRouter.
+
+Pages now may leave the machine for a second company. Every OpenRouter request
+sets `provider.data_collection: "deny"` and `provider.zdr: true`, so it is only
+routed to providers that keep no data. The chat engine has its own prompt
+version; its system prompt is Claude's plus one sentence asking for plain lines,
+which leaves the Claude cache valid. An engine version replaces characters a
+path cannot hold, so `qwen/qwen3-vl-8b-instruct` is cached under
+`openrouter/qwen_qwen3-vl-8b-instruct-p1/`.
+
 ## 2026-12-10 — Settings and the API key can come from a `.env` file
 
 `inkseek` loads `.env` from the working directory when it starts, with

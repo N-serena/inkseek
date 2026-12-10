@@ -140,7 +140,7 @@ is written down and agreed before either side is implemented (§8).
 | PDF rendering | PyMuPDF | One call renders a page to a bitmap at a chosen DPI; fast; handles the image-only PDFs that notes apps produce |
 | Image handling | Pillow | Resize, crop, format conversion |
 | Recognition, MVP | Claude API via the `anthropic` SDK, model `claude-opus-5-5` | Strong on handwriting, context-aware, returns structured output; no model to host |
-| Recognition, later | Local models via Hugging Face transformers (TrOCR, Florence-2, Qwen-VL family), PaddleOCR or docTR | Free, private, give positions; the comparison is the interesting experiment |
+| Recognition, second engine | Open vision models (Qwen3-VL) through an OpenAI-compatible chat completions API: OpenRouter now, a local Ollama server later | Measures an open model against Claude with no install; the same engine runs offline once the endpoint is local. Native ML packages are avoided because Smart App Control on the development machine blocks unsigned binaries |
 | Storage | SQLite via the standard library, FTS5 with the trigram tokenizer | Zero setup; FTS5 confirmed available in the installed SQLite 3.50 |
 | Background processing | FastAPI background tasks in the MVP | One process, no broker; a queue is only needed if processing ever outgrows one machine |
 | API | FastAPI + uvicorn | Typed request and response models via pydantic; automatic OpenAPI schema the frontend generates types from |
@@ -316,7 +316,7 @@ Each step is one commit, verifiable on its own, and the session stops after it.
 | 7 | Search endpoint for real; upload and search screens in the frontend with document status | Upload in the browser, watch status reach ready, search, see ranked results |
 | 8 | Page endpoints and the page viewer screen, with original download | Click a result, see the page; download the original |
 | 9 | Evaluation: ground-truth transcripts for ~20 pages, script printing CER and WER per engine | Script runs and prints a table |
-| 10 | Second engine (local model), compared with the evaluation script | Table has two rows |
+| 10 | Second engine (open model via OpenRouter, local later), compared with the evaluation script | Table has two rows |
 | 11 | Positions from an engine that provides them, `spans` filled, highlighting in the viewer | Hits are outlined on the page image |
 
 Steps 1 through 8 are the MVP. Steps 9 onward are improvements I1 to I4.

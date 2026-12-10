@@ -23,7 +23,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | # | Step | Depends on | Status |
 |---|---|---|---|
 | 9 | Evaluation set and CER/WER script | 5 | doing |
-| 10 | Second engine (local model) compared with the script | 9 | todo |
+| 10 | Second engine (open model via OpenRouter, local later) compared with the script | 9 | doing |
 | 11 | Positions (`spans`) and hit highlighting in the viewer | 8, 10 | todo |
 
 Unscheduled: I5 folder import, I6 document browsing, I7 semantic search,
@@ -31,6 +31,14 @@ I8 model tier comparison, I9 diagrams and formulas. See `DESIGN.md` §4.3.
 
 ## Open questions
 
+- Step 10: `ChatEngine` and the `openrouter` provider are done and tested against
+  stubs and a local HTTP server, but have not yet called OpenRouter. Needs
+  `OPENROUTER_API_KEY` in `.env` and the step 9 set, then
+  `inkseek eval --engine claude --engine openrouter:qwen/qwen3-vl-8b-instruct`.
+  The request requires zero data retention (`provider.zdr`); if no provider of the
+  model qualifies, OpenRouter answers 404 and every page fails with a message saying
+  so. Then decide between dropping `zdr` (keeping `data_collection: deny`) and
+  another model. Step 10 is done when both rows are recorded in `DECISIONS.md`.
 - Step 9: `inkseek eval` is done; the evaluation set is not. It needs about twenty
   pages of real notes in `eval/`, each with a transcript typed by hand (layout in
   `eval/README.md`), and one run with `ANTHROPIC_API_KEY` set (in `.env`). Step 9 is done once

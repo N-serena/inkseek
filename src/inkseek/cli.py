@@ -71,7 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         dest="engines",
         metavar="SPEC",
-        help="claude or claude:<model>; repeat to compare (default: the configured model)",
+        help="claude, claude:<model> or openrouter:<model>; repeat to compare "
+        "(default: claude with the configured model)",
     )
     evaluate.add_argument(
         "--data-dir", type=Path, help="whose recognition cache to read and fill (default: ./data)"

@@ -57,6 +57,11 @@ inkseek recognize samples/page.pdf --page 1
 
 It prints the transcript and logs the token usage of the call.
 
+A second engine sends pages to an open vision model through OpenRouter's chat
+completions API. It needs `OPENROUTER_API_KEY` in `.env`, and each request asks
+OpenRouter for providers that keep no data and do not train on it. So far it is used
+by `inkseek eval` only; the app transcribes with Claude.
+
 ## Search from the command line
 
 ```
@@ -73,6 +78,7 @@ index from the stored transcripts.
 ```
 inkseek eval
 inkseek eval --engine claude --engine claude:claude-sonnet-5-5
+inkseek eval --engine claude --engine openrouter:qwen/qwen3-vl-8b-instruct
 ```
 
 Scores each engine against pages in `eval/` whose transcripts were typed by hand,

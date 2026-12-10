@@ -1,17 +1,25 @@
 """Recognition: a page image in, a transcript out. See docs/DESIGN.md section 9.
 
-The `Engine` protocol is the seam; `ClaudeEngine` is the first implementation.
+The `Engine` protocol is the seam. `ClaudeEngine` calls the Claude API; `ChatEngine` calls
+any vision model behind an OpenAI-compatible chat completions endpoint (OpenRouter now,
+a local Ollama server later).
 """
 
 import base64
 import io
+import json
 import logging
-from dataclasses import dataclass
+import os
+import re
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import anthropic
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
 
@@ -126,12 +134,173 @@ class ClaudeEngine:
         return Transcript(text=text, engine=self.id, engine_version=self.version)
 
 
+CHAT_PROMPT_VERSION = "1"  # bump when CHAT_SYSTEM or the request shape changes
+CHAT_FORMAT = (
+    "Reply with the transcript only, one line of output per line of handwriting, "
+    "with no commentary and no code fences."
+)
+CHAT_SYSTEM = f"{SYSTEM}\n\n{CHAT_FORMAT}"
+CHAT_TIMEOUT_S = 300  # a local model on a CPU can take minutes per page
+_PATH_UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
+
+
+@dataclass(frozen=True)
+class ChatProvider:
+    """A server that speaks the OpenAI chat completions format."""
+
+    name: str  # the engine id, and the prefix in an engine spec
+    base_url: str
+    key_env: str  # environment variable holding the API key
+    extra: Mapping[str, object] = field(default_factory=dict[str, object])  # added to each request
+
+
+OPENROUTER = ChatProvider(
+    name="openrouter",
+    base_url="https://openrouter.ai/api/v1",
+    key_env="OPENROUTER_API_KEY",
+    # Route only to providers that keep no data and do not train on it.
+    extra={"provider": {"data_collection": "deny", "zdr": True}},
+)
+CHAT_PROVIDERS = {provider.name: provider for provider in (OPENROUTER,)}
+
+Post = Callable[[str, Mapping[str, str], bytes], tuple[int, bytes]]
+
+
+def post_json(url: str, headers: Mapping[str, str], body: bytes) -> tuple[int, bytes]:
+    """POST and return the status and body; an HTTP error status is returned, not raised."""
+    request = urllib.request.Request(url, data=body, headers=dict(headers), method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=CHAT_TIMEOUT_S) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except OSError as exc:  # unreachable host, refused connection, timeout
+        raise RecognitionError(f"could not reach {url}: {exc}") from exc
+
+
+class _ChatError(BaseModel):
+    message: str = ""
+
+
+class _ChatMessage(BaseModel):
+    content: str | None = None
+
+
+class _ChatChoice(BaseModel):
+    message: _ChatMessage = _ChatMessage()
+    finish_reason: str | None = None
+    error: _ChatError | None = None
+
+
+class _ChatUsage(BaseModel):
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    cost: float | None = None
+
+
+class _ChatReply(BaseModel):
+    choices: list[_ChatChoice] = []
+    usage: _ChatUsage = _ChatUsage()
+    error: _ChatError | None = None
+
+
+class ChatEngine:
+    def __init__(self, provider: ChatProvider, model: str, post: Post = post_json) -> None:
+        self.provider = provider
+        self.model = model
+        self.id = provider.name
+        self.version = f"{_PATH_UNSAFE.sub('_', model)}-p{CHAT_PROMPT_VERSION}"
+        self._post = post
+
+    def recognize(self, png: bytes) -> Transcript:
+        name = self.provider.name
+        key = os.environ.get(self.provider.key_env)
+        if not key:
+            raise RecognitionError(f"{self.provider.key_env} is not set")
+        data = base64.b64encode(fit(png, MAX_EDGE)).decode("ascii")
+        body: dict[str, object] = {
+            "model": self.model,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": CHAT_SYSTEM},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Transcribe this page."},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/png;base64,{data}"},
+                        },
+                    ],
+                },
+            ],
+            **self.provider.extra,
+        }
+        status, raw = self._post(
+            f"{self.provider.base_url}/chat/completions",
+            {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json.dumps(body).encode("utf-8"),
+        )
+        try:
+            reply = _ChatReply.model_validate_json(raw)
+        except ValidationError:
+            raise RecognitionError(f"{name} returned {status}: {_snippet(raw)}") from None
+        if status != 200 or reply.error is not None:
+            message = reply.error.message if reply.error is not None else _snippet(raw)
+            if status == 404 and self.provider.extra:
+                message += " (unknown model, or no provider meets the privacy settings)"
+            raise RecognitionError(f"{name} returned {status}: {message}")
+        if not reply.choices:
+            raise RecognitionError(f"{name} returned no choices")
+        choice = reply.choices[0]
+        usage = reply.usage
+        log.info(
+            "%s %s: %s input tokens, %s output tokens, cost %s, finish %s",
+            name,
+            self.model,
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            usage.cost,
+            choice.finish_reason,
+        )
+        if choice.error is not None:
+            raise RecognitionError(f"{name}: {choice.error.message}")
+        if choice.finish_reason == "length":
+            raise RecognitionError(f"transcript cut off at {MAX_OUTPUT_TOKENS} output tokens")
+        if choice.finish_reason == "content_filter":
+            raise RecognitionError("the model declined to transcribe this page")
+        lines = [line.strip() for line in _strip_fences(choice.message.content or "")]
+        return Transcript(
+            text="\n".join(lines).strip("\n"), engine=self.id, engine_version=self.version
+        )
+
+
+def _strip_fences(text: str) -> list[str]:
+    lines = text.strip().splitlines()
+    if lines and lines[0].startswith("```"):
+        lines = lines[1:]
+    if lines and lines[-1].strip() == "```":
+        lines = lines[:-1]
+    return lines
+
+
+def _snippet(raw: bytes) -> str:
+    return raw.decode("utf-8", errors="replace").strip()[:200] or "empty body"
+
+
 def engine_from_spec(spec: str, default_model: str = DEFAULT_MODEL) -> Engine:
-    """Build an engine from `claude` or `claude:<model>`."""
+    """Build an engine from `claude`, `claude:<model>` or `<provider>:<model>`."""
     name, _, option = spec.partition(":")
     if name == ClaudeEngine.id:
         return ClaudeEngine(option or default_model)
-    raise ValueError(f"unknown engine {name!r}; known engines: claude")
+    provider = CHAT_PROVIDERS.get(name)
+    if provider is not None:
+        if not option:
+            raise ValueError(f"{name} needs a model: {name}:<model>")
+        return ChatEngine(provider, option)
+    known = ", ".join([ClaudeEngine.id, *CHAT_PROVIDERS])
+    raise ValueError(f"unknown engine {name!r}; known engines: {known}")
 
 
 def fit(png: bytes, max_edge: int) -> bytes:
