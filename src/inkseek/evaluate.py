@@ -6,9 +6,18 @@ typed for it:
     algebra-03.png   algebra-03.txt     an image, or a PDF with one page
     week-5.pdf       week-5.p2.txt      page 2 of a longer PDF
 
-Both texts are normalized before they are compared: case folded, whitespace collapsed, and
-anything in square brackets dropped, since bracketed parts describe diagrams or mark
-unreadable words. Character error rate (CER) and word error rate (WER) are edit distances
+Both texts are normalized before they are compared, so the rates count misread words and
+leave formatting aside:
+
+- anything in square brackets is dropped: bracketed parts describe diagrams or mark
+  unreadable words;
+- a bullet mark (- * • · ‣ – —) at the start of a line is dropped;
+- curly quotes become straight ones, and punctuation at either end of a word is stripped:
+  `exclusion",` and `exclusion` are the same word. Symbols inside a word or standing on
+  their own, as in `f(x) = -5`, stay;
+- case is folded and whitespace collapsed.
+
+Character error rate (CER) and word error rate (WER) are edit distances
 divided by the length of the typed transcript. Totals add up edits and lengths over all
 scored pages, so a long page weighs more than a short one.
 """
@@ -28,6 +37,9 @@ log = logging.getLogger(__name__)
 SOURCE_SUFFIXES = (".pdf", ".png", ".jpg", ".jpeg")
 _REFERENCE_NAME = re.compile(r"^(?P<stem>.+?)(?:\.p(?P<page>[1-9][0-9]*))?\.txt$")
 _BRACKETED = re.compile(r"\[[^\]]*\]")
+_BULLET = re.compile(r"^[ \t]*[-*•·‣–—](?=\s|$)", re.MULTILINE)
+_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+_EDGE_PUNCTUATION = ".,;:!?\"'«»…"
 
 
 class EvalSetError(ValueError):
@@ -76,7 +88,9 @@ class PageResult:
 
 
 def normalize(text: str) -> str:
-    return " ".join(_BRACKETED.sub(" ", text).casefold().split())
+    text = _BULLET.sub("", _BRACKETED.sub(" ", text)).translate(_QUOTES).casefold()
+    words = (word.strip(_EDGE_PUNCTUATION) for word in text.split())
+    return " ".join(word for word in words if word)
 
 
 def edit_distance(reference: Sequence[str], hypothesis: Sequence[str]) -> int:

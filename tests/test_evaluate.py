@@ -54,6 +54,19 @@ def test_normalize_folds_case_whitespace_and_brackets() -> None:
     assert evaluate.normalize(text) == "the roots of det(a)"
 
 
+def test_normalize_drops_bullets_and_punctuation_at_word_edges() -> None:
+    text = (
+        "* Drafting NFRs\n"
+        "- locks, mutual “exclusion”,\n"
+        "  • the student’s notes...\n"
+        "f(x) = -5 * y\n"
+        "—\n"
+    )
+    assert evaluate.normalize(text) == (
+        "drafting nfrs locks mutual exclusion the student's notes f(x) = -5 * y"
+    )
+
+
 def test_edit_distance() -> None:
     assert evaluate.edit_distance("kitten", "sitting") == 3
     assert evaluate.edit_distance("", "abc") == 3

@@ -19,7 +19,9 @@ same PDF without a transcript are ignored.
 ## Typing a transcript
 
 - Type what is on the page, keeping the writer's spelling and abbreviations.
-- Line breaks, spacing and capitals do not count.
+- Line breaks, spacing and capitals do not count, nor do bullet marks at the
+  start of a line or punctuation at the ends of words (commas, full stops,
+  quotes). Symbols inside formulas do count.
 - Anything in square brackets is ignored on both sides, so leave diagrams out
   or describe them in brackets.
 - Type formulas as plain text, the way you would search for them.
@@ -31,6 +33,7 @@ same PDF without a transcript are ignored.
 ```
 inkseek eval
 inkseek eval --engine claude --engine claude:claude-sonnet-5-5
+inkseek eval --engine claude --engine openrouter:qwen/qwen3.5-9b
 ```
 
 Pages are recognized through the app's cache in `data/`, so a page the app has

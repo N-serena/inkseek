@@ -2,6 +2,24 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — The scorer ignores bullet marks and punctuation at word edges
+
+A one-page trial (Claude against Qwen3.5 9B, 38 words) scored Claude at 5.3%
+WER, but both of its "errors" were formatting: a `* ` bullet the reference left
+out, and `exclusion",` against `exclusion`. Both engines made them, so they
+said nothing about reading. Normalization now drops a bullet mark at the start
+of a line and strips punctuation from the ends of words, and treats curly and
+straight quotes alike. On that page Claude then scores 0% and Qwen 5.9%: two
+of 34 words (the reference's own four dash bullets no longer count as words),
+both of them the writer's own spellings replaced by standard ones
+(`adaptativity` read as `adaptability`, `pel` as `per`).
+
+Symbols inside a word or standing on their own (`f(x)`, `=`, `-5`, a `*` in
+mid-line) still count, so a misread formula is still an error. A dash used as
+a bullet is dropped only at the start of a line, where it cannot be a minus
+sign. The rule changed before any baseline was recorded, so no recorded
+number is affected.
+
 ## 2026-12-10 — Qwen3.5 9B replaces Qwen3-VL 8B; the chat engine retries and names the upstream error
 
 The first real run of `qwen/qwen3-vl-8b-instruct` failed with 429 on every
