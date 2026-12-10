@@ -114,6 +114,20 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             pages=[_page_summary(page) for page in store.list_pages(document.id)],
         )
 
+    @app.delete(
+        "/api/documents/{document_id}",
+        status_code=204,
+        response_class=Response,
+        responses={**NOT_FOUND, 409: {"description": "Still queued or processing"}},
+    )
+    async def delete_document(document_id: int) -> Response:
+        document = get_document_or_404(document_id)
+        try:
+            documents.delete_document(store, settings, document)
+        except documents.DocumentBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return Response(status_code=204)
+
     @app.get(
         "/api/documents/{document_id}/original",
         response_class=Response,

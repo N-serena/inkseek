@@ -49,6 +49,13 @@ export function getDocument(documentId: number): Promise<DocumentDetail> {
   return request(`/api/documents/${documentId}`)
 }
 
+export async function deleteDocument(documentId: number): Promise<void> {
+  const response = await fetch(`/api/documents/${documentId}`, { method: 'DELETE' })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+}
+
 export function originalUrl(documentId: number): string {
   return `/api/documents/${documentId}/original`
 }

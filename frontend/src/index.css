@@ -96,6 +96,28 @@ button:disabled {
   cursor: default;
 }
 
+/* A quiet text button in table rows; the red only shows on hover. */
+button.delete {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+button.delete:not(:disabled):hover {
+  border-color: var(--fail);
+  color: var(--fail);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .results {
   list-style: none;
   padding: 0;

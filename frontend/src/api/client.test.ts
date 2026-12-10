@@ -1,6 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { ApiError, getPage, listDocuments, originalUrl, search, uploadDocument } from './client'
+import {
+  ApiError,
+  deleteDocument,
+  getPage,
+  listDocuments,
+  originalUrl,
+  search,
+  uploadDocument,
+} from './client'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -48,6 +56,26 @@ test('page and original URLs follow the contract', async () => {
 
   expect(fetchMock).toHaveBeenCalledWith('/api/pages/7', undefined)
   expect(originalUrl(3)).toBe('/api/documents/3/original')
+})
+
+test('deleteDocument sends DELETE and accepts an empty 204', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await deleteDocument(3)
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/documents/3', { method: 'DELETE' })
+})
+
+test('deleteDocument rejects with the detail of a 409', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(jsonResponse({ detail: 'a.pdf is still processing' }, 409)),
+  )
+
+  await expect(deleteDocument(3)).rejects.toMatchObject(
+    new ApiError(409, 'a.pdf is still processing') as unknown as Record<string, unknown>,
+  )
 })
 
 test('an error response becomes an ApiError carrying the detail', async () => {

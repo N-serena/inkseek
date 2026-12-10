@@ -73,6 +73,7 @@ function stubApi(responses: Record<string, () => unknown>) {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   window.location.hash = ''
@@ -157,4 +158,74 @@ test('the page route shows the image, transcript, neighbours and the original do
     window.location.hash = '#/'
   })
   expect(await screen.findByRole('search')).toBeTruthy()
+})
+
+function stubDocumentsWithDelete(deleteStatus: number, deleteBody: unknown = null) {
+  let listed: DocumentList = ready
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') {
+      if (deleteStatus === 204) listed = { documents: [] }
+      return Promise.resolve(
+        deleteBody === null
+          ? new Response(null, { status: deleteStatus })
+          : new Response(JSON.stringify(deleteBody), {
+              status: deleteStatus,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+      )
+    }
+    if (url === '/api/documents') return Promise.resolve(jsonResponse(listed))
+    throw new Error(`unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+test('delete asks first, removes the document and refreshes the list', async () => {
+  const fetchMock = stubDocumentsWithDelete(204)
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete algebra.pdf' }))
+
+  expect(await screen.findByText('No documents yet.')).toBeTruthy()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Delete algebra.pdf?'))
+  expect(fetchMock).toHaveBeenCalledWith('/api/documents/1', { method: 'DELETE' })
+})
+
+test('declining the confirmation sends nothing', async () => {
+  const fetchMock = stubDocumentsWithDelete(204)
+  vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete algebra.pdf' }))
+
+  expect(screen.getByText('algebra.pdf')).toBeTruthy()
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+})
+
+test('a refused delete shows the reason and keeps the document', async () => {
+  stubDocumentsWithDelete(409, { detail: 'algebra.pdf is still processing; try again when done' })
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete algebra.pdf' }))
+
+  expect(
+    await screen.findByText(
+      'Could not delete algebra.pdf: algebra.pdf is still processing; try again when done',
+    ),
+  ).toBeTruthy()
+  expect(screen.getByText('algebra.pdf')).toBeTruthy()
+})
+
+test('delete is disabled while a document is processing', async () => {
+  stubApi({
+    '/api/documents': () => ({ documents: [{ ...ready.documents[0], status: 'processing' }] }),
+  })
+
+  render(<App />)
+
+  const button = await screen.findByRole('button', { name: 'Delete algebra.pdf' })
+  expect((button as HTMLButtonElement).disabled).toBe(true)
 })

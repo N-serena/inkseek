@@ -2,6 +2,26 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — Deleting a document removes its copy from inkseek and keeps the recognition cache
+
+`DELETE /api/documents/{id}` removes the document's rows (pages, transcripts,
+spans) in one transaction, so the FTS delete trigger takes the text out of the
+search index with them. It then deletes the stored original and every render
+no remaining page points at: identical pages in two documents share one render
+by content hash, so a shared render stays. Originals were written read-only to
+protect them from accidents; deletion is the user's explicit request, and the
+file the user exported is never touched.
+
+The recognition cache is kept. It is keyed by page content, so uploading the
+same file again costs nothing, which is what "delete and upload again" needs.
+A document that is queued or processing answers 409: the processing thread
+would otherwise write pages for a document that no longer exists.
+
+Ids are SQLite rowids without AUTOINCREMENT, so after the newest document is
+deleted the next upload can receive its id, and an old link to a deleted page
+can open a page of the new document. For one user this was judged harmless;
+changing it means rebuilding existing tables.
+
 ## 2026-12-10 — The scorer ignores bullet marks and punctuation at word edges
 
 A one-page trial (Claude against Qwen3.5 9B, 38 words) scored Claude at 5.3%

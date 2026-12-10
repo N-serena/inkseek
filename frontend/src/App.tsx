@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { DocumentSummary } from './api'
-import { listDocuments } from './api/client'
+import { deleteDocument, listDocuments } from './api/client'
 import DocumentList from './components/DocumentList'
 import PageView from './components/PageView'
 import SearchPanel from './components/SearchPanel'
@@ -18,6 +18,7 @@ export default function App() {
   const route = useRoute()
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const refresh = useCallback(
     () =>
@@ -42,6 +43,24 @@ export default function App() {
     return () => clearInterval(timer)
   }, [active, refresh])
 
+  const remove = useCallback(
+    (document: DocumentSummary) => {
+      const question =
+        `Delete ${document.name}? Its pages and transcripts leave inkseek; ` +
+        'the file on your computer is not touched.'
+      if (!window.confirm(question)) return
+      setDeleteError(null)
+      deleteDocument(document.id)
+        .catch((error: unknown) =>
+          setDeleteError(
+            `Could not delete ${document.name}: ${error instanceof Error ? error.message : error}`,
+          ),
+        )
+        .finally(() => void refresh())
+    },
+    [refresh],
+  )
+
   return (
     <main>
       <header>
@@ -55,7 +74,8 @@ export default function App() {
         <h2>Documents</h2>
         <UploadForm onUploaded={() => void refresh()} />
         {loadError && <p className="error">{loadError}</p>}
-        <DocumentList documents={documents} />
+        {deleteError && <p className="error">{deleteError}</p>}
+        <DocumentList documents={documents} onDelete={remove} />
       </div>
     </main>
   )

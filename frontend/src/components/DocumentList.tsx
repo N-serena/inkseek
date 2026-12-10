@@ -3,9 +3,14 @@ import { originalUrl } from '../api/client'
 
 type Props = {
   documents: DocumentSummary[]
+  onDelete: (document: DocumentSummary) => void
 }
 
-export default function DocumentList({ documents }: Props) {
+function busy(document: DocumentSummary): boolean {
+  return document.status === 'queued' || document.status === 'processing'
+}
+
+export default function DocumentList({ documents, onDelete }: Props) {
   if (documents.length === 0) {
     return <p className="empty">No documents yet.</p>
   }
@@ -18,6 +23,9 @@ export default function DocumentList({ documents }: Props) {
           <th>Pages</th>
           <th>Uploaded</th>
           <th>Original</th>
+          <th>
+            <span className="visually-hidden">Actions</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -33,6 +41,18 @@ export default function DocumentList({ documents }: Props) {
               <a href={originalUrl(document.id)} download={document.name}>
                 download
               </a>
+            </td>
+            <td>
+              <button
+                type="button"
+                className="delete"
+                aria-label={`Delete ${document.name}`}
+                title={busy(document) ? 'Wait until processing has finished' : undefined}
+                disabled={busy(document)}
+                onClick={() => onDelete(document)}
+              >
+                delete
+              </button>
             </td>
           </tr>
         ))}

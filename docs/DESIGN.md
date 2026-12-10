@@ -229,6 +229,9 @@ GET  /api/documents                 -> { documents: [ { id, name, status, page_c
 GET  /api/documents/{id}            -> { id, name, status, error, page_count,
                                          pages: [ { id, page_number, status, thumbnail_url } ] }
 GET  /api/documents/{id}/original   -> the uploaded bytes, original media type
+DELETE /api/documents/{id}          -> 204; rows, index entries, original and unshared
+                                       renders removed, cache kept; 409 while queued
+                                       or processing
 
 GET  /api/search?q=eigen&limit=20
   -> { results: [ { page_id, document_id, document_name, page_number,

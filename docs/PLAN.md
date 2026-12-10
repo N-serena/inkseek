@@ -25,9 +25,17 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 9 | Evaluation set and CER/WER script | 5 | doing |
 | 10 | Second engine (open model via OpenRouter, local later) compared with the script | 9 | doing |
 | 11 | Positions (`spans`) and hit highlighting in the viewer | 8, 10 | todo |
+| 12 | Delete a document: API route, button in the document list | 8 | done |
+| 13 | Document view (I6): all pages of a document as thumbnails, delete there too | 8, 12 | todo |
+| 14 | `INKSEEK_ENGINE` setting: the app transcribes with a chosen engine | 10 | todo |
+| 15 | Folder import (I5): `inkseek import <folder>` on the upload code path | 3 | todo |
+| 16 | `inkseek search` and `reindex` create a missing data directory | 6 | todo |
 
-Unscheduled: I5 folder import, I6 document browsing, I7 semantic search,
-I8 model tier comparison, I9 diagrams and formulas. See `DESIGN.md` §4.3.
+Steps 12 to 16 run in that order, while the evaluation set for steps 9 and 10
+is being typed. Step 11 waits for the engine decision.
+
+Unscheduled: I7 semantic search, I8 model tier comparison, I9 diagrams and
+formulas. See `DESIGN.md` §4.3.
 
 ## Open questions
 

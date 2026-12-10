@@ -190,6 +190,46 @@ class Store:
                 "update documents set page_count = ? where id = ?", (page_count, document_id)
             )
 
+    def delete_document(self, document_id: int) -> list[PageRow]:
+        """Remove the document with its pages, transcripts and spans; return the pages removed.
+
+        The transcript delete trigger takes the text out of the search index in the same
+        transaction.
+        """
+        with self.connect() as conn:
+            conn.execute("begin")
+            pages = [
+                _page_row(row)
+                for row in conn.execute(
+                    "select * from pages where document_id = ? order by page_number",
+                    (document_id,),
+                )
+            ]
+            conn.execute(
+                """delete from spans where transcript_id in (
+                     select transcripts.id from transcripts
+                     join pages on pages.id = transcripts.page_id
+                     where pages.document_id = ?)""",
+                (document_id,),
+            )
+            conn.execute(
+                "delete from transcripts where page_id in "
+                "(select id from pages where document_id = ?)",
+                (document_id,),
+            )
+            conn.execute("delete from pages where document_id = ?", (document_id,))
+            conn.execute("delete from documents where id = ?", (document_id,))
+            conn.execute("commit")
+            return pages
+
+    def image_in_use(self, image_path: str) -> bool:
+        """True if any page still points at this render."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "select 1 from pages where image_path = ? limit 1", (image_path,)
+            ).fetchone()
+            return row is not None
+
     def requeue_interrupted(self) -> int:
         """Documents left in `processing` by a stopped server go back to `queued`."""
         with self.connect() as conn:

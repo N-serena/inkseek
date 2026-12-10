@@ -75,6 +75,34 @@ def original_path(settings: Settings, document: DocumentRow) -> Path:
     return settings.data_dir / document.original_path
 
 
+class DocumentBusy(Exception):
+    """The document is queued or being processed, so it cannot be deleted yet."""
+
+
+def delete_document(store: Store, settings: Settings, document: DocumentRow) -> None:
+    """Remove the document's rows, its stored original and the renders no other page uses.
+
+    Recognition results stay in the cache, so uploading the same file again costs nothing.
+    Raises DocumentBusy while the document is queued or processing.
+    """
+    if document.status in ("queued", "processing"):
+        raise DocumentBusy(f"{document.name} is still {document.status}; try again when done")
+    pages = store.delete_document(document.id)
+    _remove(original_path(settings, document))
+    for image_path in {page.image_path for page in pages if page.image_path}:
+        if not store.image_in_use(image_path):
+            _remove(settings.data_dir / image_path)
+
+
+def _remove(path: Path) -> None:
+    # Originals are written read-only; Windows refuses to unlink a read-only file.
+    try:
+        path.chmod(stat.S_IREAD | stat.S_IWRITE)
+        path.unlink()
+    except FileNotFoundError:
+        pass
+
+
 def _write_once(target: Path, data: bytes) -> None:
     # Written to a sibling temp file and renamed, so a crash never leaves a partial original.
     temp = target.with_name(target.name + ".tmp")
