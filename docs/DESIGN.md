@@ -276,11 +276,14 @@ and asks for a line-by-line transcript, with diagrams and formulas
 described in brackets. Output is requested as structured JSON so the
 transcript parses deterministically.
 
-Cost estimate for the Claude engine, to be measured in step 5: a page
-rendered at roughly 1500 px on the long side costs on the order of 1,500
-input tokens plus a few hundred output tokens. At current `claude-opus-5-5`
-pricing that is around two cents per page, so a few hundred pages of notes
-cost a few dollars, once. The cache means reprocessing is free.
+Cost of the Claude engine, measured on the first real call (2026-12-10): one
+handwritten page rendered at 1240 x 1748 px took 2,649 input tokens and 145
+output tokens, a transcript of 351 characters. At `claude-opus-5-5` pricing
+($4 input, $20 output per million tokens) that is 1.1 cents of input and 0.3
+cents of output, about 1.4 cents a page. Input is fixed by the image size;
+output grows with how much is written, so a dense page at 1,000 output tokens
+costs about 3 cents. A few hundred pages of notes cost a few dollars, once. The
+cache means reprocessing is free.
 
 ## 10. Key decisions and trade-offs
 

@@ -2,7 +2,7 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
-## 2026-12-10 — Settings and the API key can come from a `.env` file
+## 2026-12-10 â€” Settings and the API key can come from a `.env` file
 
 `inkseek` loads `.env` from the working directory when it starts, with
 python-dotenv (already installed through `uvicorn[standard]`). Variables set in
