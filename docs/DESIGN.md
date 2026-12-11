@@ -337,6 +337,7 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
   adopted.
 - The set lives in `eval/` (contents ignored by git), one `.txt` per page beside
   the exported file; `inkseek eval` prints a table per engine and a summary.
+- Results of each run are kept in `docs/EVALUATION.md`, newest first.
 
 ## 13. Risks and open questions
 
@@ -356,4 +357,5 @@ Later improvements get added to `docs/PLAN.md` when they are scheduled.
   API scales to anyway, so the render DPI only affects the viewer. Accuracy at
   lower resolutions is measured in step 9 (see `DECISIONS.md`).
 - **Render retention.** Decided at step 4: renders are kept under their
-  content hash and never deleted by the app (see `DECISIONS.md`).
+  content hash. Since step 12, deleting a document removes the renders no
+  other page uses (see `DECISIONS.md`).
