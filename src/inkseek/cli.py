@@ -59,6 +59,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     reprocess.add_argument("--data-dir", type=Path)
 
+    import_ = commands.add_parser(
+        "import",
+        help="store and transcribe every PDF, PNG and JPEG under a folder, as uploads do",
+    )
+    import_.add_argument("folder", type=Path, help="searched with its subfolders")
+    import_.add_argument("--data-dir", type=Path)
+
     search = commands.add_parser("search", help="search the transcripts in the data directory")
     search.add_argument("query", help='words and "quoted phrases"; every term must match')
     search.add_argument("--limit", type=int, default=20)
@@ -161,6 +168,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return reindex_transcripts()
     if args.command == "reprocess":
         return reprocess_documents(args.ids)
+    if args.command == "import":
+        return import_folder(args.folder)
     if args.command == "eval":
         return evaluate_engines(args.set_dir, args.engines)
     build_parser().print_help()
@@ -268,6 +277,51 @@ def reprocess_documents(ids: list[int]) -> int:
         result = process_document(store, settings, engine, document.id)
         note = f"  {result.error}" if result.error else ""
         print(f"{result.id:>4}  {result.status:<8}  {result.name}{note}")
+        failed += result.status == "failed"
+    return 1 if failed else 0
+
+
+def import_folder(folder: Path) -> int:
+    """Upload each file under `folder` and process it at once with the configured engine.
+
+    Files already stored are reported and left as they are, as a repeated upload is.
+    Exit 1 if a file is rejected or a document fails, 2 if there is nothing to import.
+    """
+    from inkseek import documents
+    from inkseek.processing import process_document
+    from inkseek.store import Store
+
+    settings = Settings.from_env()
+    engine = configured_engine(settings)
+    if not folder.is_dir():
+        print(f"inkseek import: {folder} is not a folder", file=sys.stderr)
+        return 2
+    files = documents.importable_files(folder)
+    if not files:
+        print(f"inkseek import: no PDF, PNG or JPEG files under {folder}", file=sys.stderr)
+        return 2
+    settings.ensure_dirs()
+    store = Store(settings.db_path)
+    print(f"engine: {engine.id}/{engine.version}", file=sys.stderr)
+    failed = 0
+    for path in files:
+        shown = path.relative_to(folder).as_posix()
+        try:
+            document = documents.accept_upload(
+                store, settings, filename=path.name, data=path.read_bytes()
+            )
+        except documents.AlreadyExists as exc:
+            existing = exc.document
+            stored = f"stored as {existing.name}, {existing.status}"
+            print(f"{existing.id:>4}  {'exists':<8}  {shown}  ({stored})")
+            continue
+        except (documents.UnsupportedMediaType, OSError) as exc:
+            print(f"{'-':>4}  {'rejected':<8}  {shown}  {exc}")
+            failed += 1
+            continue
+        result = process_document(store, settings, engine, document.id)
+        note = f"  {result.error}" if result.error else ""
+        print(f"{result.id:>4}  {result.status:<8}  {shown}{note}")
         failed += result.status == "failed"
     return 1 if failed else 0
 

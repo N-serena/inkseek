@@ -2,6 +2,27 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-11 — Folder import uploads and processes in the command, one file at a time
+
+`inkseek import <folder>` walks the folder and its subfolders in path order
+and reads only `.pdf`, `.png`, `.jpg` and `.jpeg` files (any letter case).
+Each file goes through `accept_upload`, so the bytes are still sniffed, the
+original is stored once and read-only, and the document name is the file
+name. Then the command processes it at once with `process_document` and the
+configured engine, as `reprocess` does. Files already stored are reported as
+`exists` with their status and left alone, as a repeated upload is: running
+the import again picks up only new files, and failed documents are retried
+with `inkseek reprocess`. A matching extension whose bytes are not a page is
+`rejected`. Rejections and failed documents give exit code 1, while a missing
+or empty folder gives 2.
+
+Queuing the documents for the server instead was rejected: the server reads
+its queue only at start, so a running server would not see them, and the
+command would end before anything was transcribed. One known overlap: if
+the server starts while an import is processing a document, it requeues that
+document as interrupted, and both may transcribe it. Cached pages make the
+second pass free once the first has finished them.
+
 ## 2026-12-10 — One engine setting for app and CLI; switching engines needs an explicit reprocess
 
 `INKSEEK_ENGINE` holds an engine spec in the format `inkseek eval` already

@@ -28,7 +28,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 12 | Delete a document: API route, button in the document list | 8 | done |
 | 13 | Document view (I6): all pages of a document as thumbnails, delete there too | 8, 12 | done |
 | 14 | `INKSEEK_ENGINE` setting and `inkseek reprocess`: the app transcribes with a chosen engine | 10 | done |
-| 15 | Folder import (I5): `inkseek import <folder>` on the upload code path | 3 | todo |
+| 15 | Folder import (I5): `inkseek import <folder>` on the upload code path | 3 | done |
 | 16 | `inkseek search` and `reindex` create a missing data directory | 6 | todo |
 
 Steps 12 to 16 run in that order, while the evaluation set for steps 9 and 10

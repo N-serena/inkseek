@@ -11,7 +11,7 @@ from PIL import Image
 
 from inkseek.api.app import create_app
 from inkseek.config import Settings
-from inkseek.recognition import RecognitionError, Transcript
+from inkseek.recognition import Engine, RecognitionError, Transcript
 from inkseek.store import Store
 
 
@@ -37,10 +37,30 @@ class FakeEngine:
         )
 
 
+class Returning:
+    """Stands in for recognition.engine_from_spec and records the specs it was given."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+        self.specs: list[str] = []
+
+    def __call__(self, spec: str, default_model: str) -> Engine:
+        self.specs.append(spec)
+        return self.engine
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     settings = Settings(data_dir=tmp_path / "data", render_dpi=36)
     settings.ensure_dirs()
+    return settings
+
+
+@pytest.fixture
+def cli_env(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    """The CLI reads its settings from the environment; point it at the test data."""
+    monkeypatch.setenv("INKSEEK_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("INKSEEK_RENDER_DPI", str(settings.render_dpi))
     return settings
 
 

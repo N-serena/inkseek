@@ -8,34 +8,14 @@ from inkseek import cli, documents, recognition
 from inkseek.api.app import create_app
 from inkseek.config import ENGINE_ENV, Settings
 from inkseek.processing import process_document
-from inkseek.recognition import ChatEngine, Engine
+from inkseek.recognition import ChatEngine
 from inkseek.store import Store
-from tests.conftest import FakeEngine, make_pdf, make_png
+from tests.conftest import FakeEngine, Returning, make_pdf, make_png
 
 
 class OtherEngine(FakeEngine):
     id = "other"
     version = "2"
-
-
-class Returning:
-    """Stands in for recognition.engine_from_spec and records the specs it was given."""
-
-    def __init__(self, engine: Engine) -> None:
-        self.engine = engine
-        self.specs: list[str] = []
-
-    def __call__(self, spec: str, default_model: str) -> Engine:
-        self.specs.append(spec)
-        return self.engine
-
-
-@pytest.fixture
-def cli_env(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Settings:
-    """The CLI reads its settings from the environment; point it at the test data."""
-    monkeypatch.setenv("INKSEEK_DATA_DIR", str(settings.data_dir))
-    monkeypatch.setenv("INKSEEK_RENDER_DPI", str(settings.render_dpi))
-    return settings
 
 
 def test_settings_read_the_engine_spec(monkeypatch: pytest.MonkeyPatch) -> None:

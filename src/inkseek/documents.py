@@ -27,6 +27,19 @@ def sniff_media_type(data: bytes) -> str:
     raise UnsupportedMediaType("expected a PDF, PNG or JPEG file")
 
 
+# Folder import reads only files with these extensions; their bytes are still sniffed.
+IMPORT_SUFFIXES = frozenset({".pdf", ".png", ".jpg", ".jpeg"})
+
+
+def importable_files(folder: Path) -> list[Path]:
+    """PDF, PNG and JPEG files under `folder`, subfolders included, in path order."""
+    return sorted(
+        path
+        for path in folder.rglob("*")
+        if path.is_file() and path.suffix.lower() in IMPORT_SUFFIXES
+    )
+
+
 def content_hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

@@ -44,6 +44,20 @@ the page viewer. The delete button, in the document list or the document view,
 removes a document, its pages and its transcripts from inkseek. Recognition results stay in the cache, so uploading the
 same file again is free.
 
+## Import a folder
+
+```
+inkseek import "C:\path\to\exports"
+```
+
+stores every PDF, PNG and JPEG under the folder, subfolders included, and transcribes
+each one with the configured engine before moving on to the next; other files are
+ignored. It works like an upload: the original is kept read-only, and a file already
+stored is listed as `exists` and left alone. Running it again on the same folder
+therefore imports only the new files. A document that failed stays failed;
+`inkseek reprocess <id>` retries it. Each file gets one output line, and the exit
+code is 1 if any file was rejected or failed.
+
 ## Recognition
 
 Pages are transcribed with the Claude API, which needs `ANTHROPIC_API_KEY`. Copy
