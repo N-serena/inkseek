@@ -53,18 +53,31 @@ its value. Without a key every page fails with the SDK's credentials error and t
 document is marked failed. `INKSEEK_CLAUDE_MODEL` overrides the model (default
 `claude-opus-5-5`).
 
-To try the engine on one page without the server, store or cache:
+A second engine sends pages to an open vision model through OpenRouter's chat
+completions API. It needs `OPENROUTER_API_KEY` in `.env`, and each request asks
+OpenRouter for providers that keep no data and do not train on it.
+
+`INKSEEK_ENGINE` picks the engine the app and the commands use: `claude` (the
+default), `claude:<model>` or `openrouter:<model>`, for example
+`INKSEEK_ENGINE=openrouter:qwen/qwen3.5-9b`. Search and the page viewer show the
+transcripts of the configured engine only, so after a change run
+
+```
+inkseek reprocess
+```
+
+to transcribe existing documents with it. Pages it has transcribed before are
+skipped and cached results are free; documents the server is still processing are
+left alone. Switching back to an earlier engine finds its transcripts still there.
+
+To try an engine on one page without the server, store or cache:
 
 ```
 inkseek recognize samples/page.pdf --page 1
+inkseek recognize samples/page.pdf --engine openrouter:qwen/qwen3.5-9b
 ```
 
 It prints the transcript and logs the token usage of the call.
-
-A second engine sends pages to an open vision model through OpenRouter's chat
-completions API. It needs `OPENROUTER_API_KEY` in `.env`, and each request asks
-OpenRouter for providers that keep no data and do not train on it. So far it is used
-by `inkseek eval` only; the app transcribes with Claude.
 
 ## Search from the command line
 

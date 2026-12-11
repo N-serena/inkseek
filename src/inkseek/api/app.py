@@ -21,7 +21,7 @@ from inkseek.api.models import (
 )
 from inkseek.config import Settings
 from inkseek.processing import Processor
-from inkseek.recognition import ClaudeEngine, Engine
+from inkseek.recognition import Engine, engine_from_spec
 from inkseek.search import FtsSearcher
 from inkseek.store import DocumentRow, PageRow, Store
 
@@ -36,7 +36,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     settings = settings or Settings.from_env()
     settings.ensure_dirs()
     store = Store(settings.db_path)
-    engine = engine or ClaudeEngine(settings.claude_model)
+    engine = engine or engine_from_spec(settings.engine, settings.claude_model)
     processor = Processor(store, settings, engine)
     searcher = FtsSearcher(store, engine.id, engine.version)
 

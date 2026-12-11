@@ -22,6 +22,8 @@ import anthropic
 from PIL import Image
 from pydantic import BaseModel, ValidationError
 
+from inkseek.config import EngineSpecError
+
 log = logging.getLogger(__name__)
 
 
@@ -339,10 +341,10 @@ def engine_from_spec(spec: str, default_model: str = DEFAULT_MODEL) -> Engine:
     provider = CHAT_PROVIDERS.get(name)
     if provider is not None:
         if not option:
-            raise ValueError(f"{name} needs a model: {name}:<model>")
+            raise EngineSpecError(f"{name} needs a model: {name}:<model>")
         return ChatEngine(provider, option)
     known = ", ".join([ClaudeEngine.id, *CHAT_PROVIDERS])
-    raise ValueError(f"unknown engine {name!r}; known engines: {known}")
+    raise EngineSpecError(f"unknown engine {name!r}; known engines: {known}")
 
 
 def fit(png: bytes, max_edge: int) -> bytes:

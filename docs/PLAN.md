@@ -27,7 +27,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 11 | Positions (`spans`) and hit highlighting in the viewer | 8, 10 | todo |
 | 12 | Delete a document: API route, button in the document list | 8 | done |
 | 13 | Document view (I6): all pages of a document as thumbnails, delete there too | 8, 12 | done |
-| 14 | `INKSEEK_ENGINE` setting: the app transcribes with a chosen engine | 10 | todo |
+| 14 | `INKSEEK_ENGINE` setting and `inkseek reprocess`: the app transcribes with a chosen engine | 10 | done |
 | 15 | Folder import (I5): `inkseek import <folder>` on the upload code path | 3 | todo |
 | 16 | `inkseek search` and `reindex` create a missing data directory | 6 | todo |
 

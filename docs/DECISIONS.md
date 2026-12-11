@@ -2,6 +2,26 @@
 
 Newest first. Each entry: what was decided, why, and what it rules out.
 
+## 2026-12-10 — One engine setting for app and CLI; switching engines needs an explicit reprocess
+
+`INKSEEK_ENGINE` holds an engine spec in the format `inkseek eval` already
+takes (`claude`, `claude:<model>`, `openrouter:<model>`); the default `claude`
+keeps the old behavior. The server, `search`, `reindex`, `recognize` and the
+default for `eval` all build their engine from it, so search reads the same
+engine's transcripts everywhere. An unknown spec stops a command at once with
+exit code 2 (`EngineSpecError`); `serve` checks it before starting uvicorn.
+`recognize --model` became `recognize --engine`.
+
+Transcripts are stored per engine and version, and search reads only the
+configured engine's, so a switch makes existing documents look empty until
+they are transcribed again. `inkseek reprocess [ids]` does that through the
+normal processing path: pages the engine has already transcribed are skipped,
+cached results are free, and the other engine's transcripts stay, so
+switching back costs nothing. Reprocessing at server start was rejected: a
+temporary switch to a dearer model would then bill every page without being
+asked. Documents that are queued or processing are skipped, since the
+server's thread owns them.
+
 ## 2026-12-10 — The document view is a third hash route and needs no new API
 
 `#/documents/{id}` shows a document's pages as a grid of thumbnails, each a
