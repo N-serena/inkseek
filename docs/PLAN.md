@@ -29,7 +29,7 @@ Status: `todo` | `doing` | `done` | `blocked`
 | 13 | Document view (I6): all pages of a document as thumbnails, delete there too | 8, 12 | done |
 | 14 | `INKSEEK_ENGINE` setting and `inkseek reprocess`: the app transcribes with a chosen engine | 10 | done |
 | 15 | Folder import (I5): `inkseek import <folder>` on the upload code path | 3 | done |
-| 16 | `inkseek search` and `reindex` create a missing data directory | 6 | todo |
+| 16 | `inkseek search` and `reindex` create a missing data directory | 6 | done |
 
 Steps 12 to 16 run in that order, while the evaluation set for steps 9 and 10
 is being typed. Step 11 waits for the engine decision.

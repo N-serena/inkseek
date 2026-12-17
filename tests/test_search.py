@@ -1,10 +1,11 @@
 import io
 import sys
+from pathlib import Path
 
 import pytest
 
 from inkseek import cli, documents, processing
-from inkseek.config import Settings
+from inkseek.config import ENGINE_ENV, Settings
 from inkseek.search import (
     FtsSearcher,
     Hit,
@@ -145,6 +146,28 @@ def test_cli_search_prints_ranked_lines(
     assert cli.main(["reindex", "--data-dir", str(settings.data_dir)]) == 0
     assert cli.main(["search", "nothing-here-at-all"]) == 0
     assert capsys.readouterr().err.strip().endswith("no matches")
+
+
+@pytest.mark.parametrize("command", [["search", "anything"], ["reindex"]])
+def test_cli_search_and_reindex_create_a_missing_data_directory(
+    command: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "new" / "data"
+    monkeypatch.delenv(ENGINE_ENV, raising=False)
+
+    assert cli.main([*command, "--data-dir", str(data_dir)]) == 0
+    assert (data_dir / "inkseek.db").is_file()
+
+
+def test_cli_search_checks_the_engine_before_creating_the_data_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv(ENGINE_ENV, "tesseract")
+
+    assert cli.main(["search", "anything", "--data-dir", str(data_dir)]) == 2
+    assert "unknown engine 'tesseract'" in capsys.readouterr().err
+    assert not data_dir.exists()
 
 
 def test_cli_search_writes_any_unicode_to_a_piped_stdout(

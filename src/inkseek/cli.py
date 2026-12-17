@@ -188,8 +188,9 @@ def _searcher() -> "tuple[Store, FtsSearcher]":
     from inkseek.store import Store
 
     settings = Settings.from_env()
-    store = Store(settings.db_path)
     engine = configured_engine(settings)
+    settings.ensure_dirs()
+    store = Store(settings.db_path)
     return store, FtsSearcher(store, engine.id, engine.version)
 
 
